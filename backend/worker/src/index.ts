@@ -103,7 +103,7 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: "new-era-ai-backend", aiConfigured: Boolean(env.AI), authConfigured: Boolean(env.FIREBASE_PROJECT_ID) });
+      return json({ ok: true, service: "new-era-ai", aiConfigured: Boolean(env.AI), authConfigured: Boolean(env.FIREBASE_PROJECT_ID) });
     }
 
     if (url.pathname !== "/v1/chat") return json({ error: "Not found" }, 404);
