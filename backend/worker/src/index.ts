@@ -4,6 +4,12 @@ export interface Env {
   CHAT_LIMITER: RateLimit;
 }
 
+function getFirebaseProjectId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const projectId = value.trim();
+  return projectId.length > 0 ? projectId : null;
+}
+
 type ChatRole = "user" | "assistant";
 type ChatMessage = { role: ChatRole; content: string };
 
@@ -103,18 +109,30 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: "new-era-ai", aiConfigured: Boolean(env.AI), authConfigured: Boolean(env.FIREBASE_PROJECT_ID) });
+      const projectId = getFirebaseProjectId(env.FIREBASE_PROJECT_ID);
+      return json({
+        ok: true,
+        service: "new-era-ai",
+        aiConfigured: Boolean(env.AI),
+        authConfigured: projectId !== null,
+        firebaseProjectIdStatus: projectId
+          ? "configured"
+          : env.FIREBASE_PROJECT_ID === undefined
+            ? "missing"
+            : "empty",
+      });
     }
 
     if (url.pathname !== "/v1/chat") return json({ error: "Not found" }, 404);
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-    if (!env.FIREBASE_PROJECT_ID || !env.AI || !env.CHAT_LIMITER) {
+    const projectId = getFirebaseProjectId(env.FIREBASE_PROJECT_ID);
+    if (!projectId || !env.AI || !env.CHAT_LIMITER) {
       return json({ error: "Service is not configured yet" }, 503);
     }
 
     const authorization = request.headers.get("authorization") ?? "";
     if (!authorization.startsWith("Bearer ")) return json({ error: "Authentication required" }, 401);
-    const userId = await verifyFirebaseToken(authorization.slice(7), env.FIREBASE_PROJECT_ID);
+    const userId = await verifyFirebaseToken(authorization.slice(7), projectId);
     if (!userId) return json({ error: "Invalid or expired session" }, 401);
 
     const rate = await env.CHAT_LIMITER.limit({ key: userId });
