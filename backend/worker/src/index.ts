@@ -4,7 +4,7 @@ export interface Env {
   CHAT_LIMITER: RateLimit;
 }
 
-function getFirebaseProjectId(value: unknown): string | null {
+export function getFirebaseProjectId(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const projectId = value.trim();
   return projectId.length > 0 ? projectId : null;
