@@ -3,21 +3,33 @@ package com.newera.ai
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -25,9 +37,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -40,6 +58,12 @@ import java.net.URLEncoder
 private const val CHAT_ENDPOINT = "https://new-era-ai.sumankumar1720022.workers.dev/v1/chat"
 private const val FIREBASE_SIGN_IN_ENDPOINT = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword"
 
+private val Night = Color(0xFF080D1C)
+private val Panel = Color(0xFF121B31)
+private val Cyan = Color(0xFF4DE8F4)
+private val Violet = Color(0xFF9B7BFF)
+private val Muted = Color(0xFF9AA8C3)
+
 private data class ChatLine(val role: String, val content: String)
 
 class MainActivity : ComponentActivity() {
@@ -47,7 +71,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+                Surface(modifier = Modifier.fillMaxSize(), color = Night) {
                     NewEraChat()
                 }
             }
@@ -58,9 +82,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NewEraChat() {
     val messages = remember {
-        mutableStateListOf(
-            ChatLine("assistant", "नमस्ते! मैं Yara हूँ। Firebase से साइन-इन करके मुझसे बात शुरू करें।")
-        )
+        mutableStateListOf(ChatLine("assistant", "नमस्ते! मैं Yara हूँ। आज मैं आपकी किस तरह मदद कर सकती हूँ?"))
     }
     val scope = rememberCoroutineScope()
     var apiKey by remember { mutableStateOf("") }
@@ -68,130 +90,237 @@ private fun NewEraChat() {
     var password by remember { mutableStateOf("") }
     var idToken by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("पहले Firebase Email/Password से साइन-इन करें।") }
+    var status by remember { mutableStateOf("Firebase से सुरक्षित साइन-इन करें।") }
     var busy by remember { mutableStateOf(false) }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF101B3A), Night, Color(0xFF090D19))))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("New Era", style = MaterialTheme.typography.headlineMedium)
-        Text("Yara • AI assistant", style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .background(Brush.linearGradient(listOf(Cyan, Violet)), RoundedCornerShape(15.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("N", color = Night, fontSize = 27.sp, fontWeight = FontWeight.Black)
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("NEW ERA", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                Text("YOUR AI COMPANION", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
+            }
+            Surface(color = Color(0xFF172C3B), shape = CircleShape) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(7.dp).background(if (idToken != null) Cyan else Violet, CircleShape))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (idToken != null) "CONNECTED" else "SECURE", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Panel)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("✦  MEET YARA", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text("आपका AI, आपकी नई शुरुआत।", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("Ideas, learning और रोज़मर्रा के सवाल — एक ही जगह।", color = Muted, fontSize = 12.sp)
+            }
+        }
 
         if (idToken == null) {
-            Text("Firebase कनेक्शन")
-            OutlinedTextField(
-                value = apiKey,
-                onValueChange = { apiKey = it },
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Firebase Web API Key") },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true
-            )
-            OutlinedTextField(
-                value = email,
-                onValueChange = { email = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Firebase account email") },
-                singleLine = true
-            )
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Password") },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true
-            )
-            Button(
-                onClick = {
-                    busy = true
-                    status = "Firebase में साइन-इन हो रहा है…"
-                    scope.launch {
-                        try {
-                            idToken = withContext(Dispatchers.IO) {
-                                firebaseSignIn(apiKey.trim(), email.trim(), password)
-                            }
-                            password = ""
-                            status = "साइन-इन सफल। अब Yara से बात कर सकते हैं।"
-                        } catch (error: Exception) {
-                            status = error.message ?: "साइन-इन नहीं हो पाया। Firebase सेटिंग जाँचें।"
-                        } finally {
-                            busy = false
-                        }
-                    }
-                },
-                enabled = !busy && apiKey.isNotBlank() && email.isNotBlank() && password.isNotBlank()
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF10182A))
             ) {
-                Text(if (busy) "कृपया प्रतीक्षा करें…" else "Firebase Sign in")
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("SECURE SIGN IN", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text("Yara से जुड़ने के लिए Firebase अकाउंट इस्तेमाल करें।", color = Color.White, fontSize = 13.sp)
+                    DarkField(apiKey, { apiKey = it }, "Firebase Web API Key", secret = true)
+                    DarkField(email, { email = it }, "Email address", keyboardType = KeyboardType.Email)
+                    DarkField(password, { password = it }, "Password", secret = true)
+                    Button(
+                        onClick = {
+                            busy = true
+                            status = "Firebase में साइन-इन हो रहा है…"
+                            scope.launch {
+                                try {
+                                    idToken = withContext(Dispatchers.IO) {
+                                        firebaseSignIn(apiKey.trim(), email.trim(), password)
+                                    }
+                                    password = ""
+                                    status = "साइन-इन सफल। Yara तैयार है।"
+                                } catch (error: Exception) {
+                                    status = error.message ?: "साइन-इन नहीं हो पाया। Firebase सेटिंग जाँचें।"
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
+                        enabled = !busy && apiKey.isNotBlank() && email.isNotBlank() && password.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Color.White)
+                    ) {
+                        Text(if (busy) "कृपया प्रतीक्षा करें…" else "Continue to Yara  →", fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("Firebase: Connected", modifier = Modifier.weight(1f))
-                Button(onClick = {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text("CHAT WITH YARA", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text("आपकी बातचीत", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = {
                     idToken = null
                     status = "आप साइन-आउट हो गए हैं।"
                     messages.clear()
                     messages.add(ChatLine("assistant", "फिर से नमस्ते!"))
-                }) { Text("Sign out") }
+                }) { Text("Sign out", color = Muted) }
             }
         }
 
-        Text(status, style = MaterialTheme.typography.bodySmall)
+        Text(status, color = Muted, fontSize = 11.sp)
 
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             items(messages) { message ->
                 MessageBubble(message)
             }
+            if (idToken == null) {
+                item {
+                    Text("आप साइन-इन के बाद Yara से सवाल पूछ सकते हैं।", color = Muted, fontSize = 11.sp)
+                }
+            }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("अपना सवाल लिखें…") },
-                shape = RoundedCornerShape(24.dp),
-                maxLines = 3,
-                enabled = idToken != null && !busy
-            )
-            Button(
-                onClick = {
-                    val question = draft.trim()
-                    val token = idToken
-                    if (question.isNotEmpty() && token != null) {
-                        messages.add(ChatLine("user", question))
-                        draft = ""
-                        busy = true
-                        status = "Yara जवाब तैयार कर रही है…"
-                        val history = messages.takeLast(12).toList()
-                        scope.launch {
-                            try {
-                                val reply = withContext(Dispatchers.IO) {
-                                    sendChat(token, history)
+        if (idToken != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().background(Color(0xFF17223A), RoundedCornerShape(20.dp)).padding(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Yara से कुछ पूछें…", color = Muted) },
+                    shape = RoundedCornerShape(16.dp),
+                    maxLines = 3,
+                    enabled = !busy,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        cursorColor = Cyan
+                    )
+                )
+                Spacer(Modifier.width(6.dp))
+                Button(
+                    onClick = {
+                        val question = draft.trim()
+                        val token = idToken
+                        if (question.isNotEmpty() && token != null) {
+                            messages.add(ChatLine("user", question))
+                            draft = ""
+                            busy = true
+                            status = "Yara जवाब तैयार कर रही है…"
+                            val history = messages.takeLast(12).toList()
+                            scope.launch {
+                                try {
+                                    val reply = withContext(Dispatchers.IO) { sendChat(token, history) }
+                                    messages.add(ChatLine("assistant", reply))
+                                    status = "जवाब मिल गया।"
+                                } catch (error: Exception) {
+                                    status = error.message ?: "AI सेवा से कनेक्शन नहीं हो पाया।"
+                                } finally {
+                                    busy = false
                                 }
-                                messages.add(ChatLine("assistant", reply))
-                                status = "जवाब मिल गया।"
-                            } catch (error: Exception) {
-                                status = error.message ?: "AI सेवा से कनेक्शन नहीं हो पाया।"
-                            } finally {
-                                busy = false
                             }
                         }
-                    }
-                },
-                enabled = idToken != null && !busy && draft.isNotBlank()
-            ) {
-                Text(if (busy) "…" else "भेजें")
+                    },
+                    enabled = !busy && draft.isNotBlank(),
+                    shape = RoundedCornerShape(15.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Violet),
+                    modifier = Modifier.height(48.dp)
+                ) { Text(if (busy) "…" else "↑", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+            }
+        } else {
+            Text("NEW ERA  •  AI CHAT EXPERIENCE", color = Color(0xFF61708F), fontSize = 9.sp, letterSpacing = 1.4.sp)
+        }
+    }
+}
+
+@Composable
+private fun DarkField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    secret: Boolean = false,
+    keyboardType: KeyboardType = KeyboardType.Text
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        singleLine = true,
+        visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            focusedBorderColor = Cyan,
+            unfocusedBorderColor = Color(0xFF34415C),
+            focusedLabelColor = Cyan,
+            unfocusedLabelColor = Muted,
+            cursorColor = Cyan
+        )
+    )
+}
+
+@Composable
+private fun MessageBubble(message: ChatLine) {
+    val isUser = message.role == "user"
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(0.91f),
+            shape = RoundedCornerShape(
+                topStart = 18.dp,
+                topEnd = 18.dp,
+                bottomStart = if (isUser) 18.dp else 5.dp,
+                bottomEnd = if (isUser) 5.dp else 18.dp
+            ),
+            colors = CardDefaults.cardColors(
+                containerColor = if (isUser) Color(0xFF28335B) else Panel
+            )
+        ) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    if (isUser) "YOU" else "✦ YARA",
+                    color = if (isUser) Color(0xFFB9C5FF) else Cyan,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
+                )
+                Text(message.content, color = Color(0xFFF1F4FF), fontSize = 14.sp, lineHeight = 20.sp)
             }
         }
     }
@@ -215,11 +344,7 @@ private fun sendChat(token: String, history: List<ChatLine>): String {
     val messagesJson = JSONArray()
     history.forEach { line ->
         if (line.role == "user" || line.role == "assistant") {
-            messagesJson.put(
-                JSONObject()
-                    .put("role", line.role)
-                    .put("content", line.content)
-            )
+            messagesJson.put(JSONObject().put("role", line.role).put("content", line.content))
         }
     }
     val response = postJson(
@@ -242,19 +367,12 @@ private fun postJson(url: String, body: String, bearerToken: String? = null): JS
         setRequestProperty("Accept", "application/json")
         if (bearerToken != null) setRequestProperty("Authorization", "Bearer $bearerToken")
     }
-
     try {
-        connection.outputStream.use { output ->
-            output.write(body.toByteArray(Charsets.UTF_8))
-        }
+        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
         val statusCode = connection.responseCode
         val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
         val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        val response = try {
-            JSONObject(responseText)
-        } catch (_: Exception) {
-            JSONObject()
-        }
+        val response = try { JSONObject(responseText) } catch (_: Exception) { JSONObject() }
         if (statusCode !in 200..299) {
             val firebaseError = response.optJSONObject("error")?.optString("message")
             val workerError = response.optString("error")
@@ -268,19 +386,5 @@ private fun postJson(url: String, body: String, bearerToken: String? = null): JS
         return response
     } finally {
         connection.disconnect()
-    }
-}
-
-@Composable
-private fun MessageBubble(message: ChatLine) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Text(
-            text = if (message.role == "user") "आप: ${message.content}" else "Yara: ${message.content}",
-            modifier = Modifier.padding(14.dp),
-            style = MaterialTheme.typography.bodyLarge
-        )
     }
 }
