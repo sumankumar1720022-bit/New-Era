@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   test-worker:
-    name: Test and type-check backend
+    name: Test and build-check backend
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -36,5 +36,5 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run validation tests
         run: npm test
-      - name: Type-check Worker
-        run: npm run typecheck
+      - name: Run Cloudflare build command
+        run: npm run build
