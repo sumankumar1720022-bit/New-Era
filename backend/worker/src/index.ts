@@ -16,6 +16,39 @@ function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 }
 
+function decodeBase64Url(value: string): string {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  return atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
+}
+
+async function readJsonLimited(request: Request): Promise<unknown | undefined> {
+  if (!request.body) return undefined;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 16_384) {
+        await reader.cancel();
+        throw new Error("BODY_TOO_LARGE");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(merged));
+}
+
 function validMessages(value: unknown): value is ChatMessage[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > 12) return false;
   return value.every((item) =>
@@ -33,7 +66,7 @@ async function verifyFirebaseToken(token: string, projectId: string): Promise<st
   if (parts.length !== 3) return null;
 
   try {
-    const decode = (part: string) => JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
+    const decode = (part: string) => JSON.parse(decodeBase64Url(part));
     const header = decode(parts[0]) as { alg?: string; kid?: string };
     const payload = decode(parts[1]) as {
       aud?: string; iss?: string; sub?: string; exp?: number; iat?: number;
@@ -54,7 +87,7 @@ async function verifyFirebaseToken(token: string, projectId: string): Promise<st
       "jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]
     );
     const signatureBytes = Uint8Array.from(
-      atob(parts[2].replace(/-/g, "+").replace(/_/g, "/")),
+      decodeBase64Url(parts[2]),
       (character) => character.charCodeAt(0)
     );
     const data = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
@@ -87,13 +120,13 @@ export default {
     const rate = await env.CHAT_LIMITER.limit({ key: userId });
     if (!rate.success) return json({ error: "Too many requests. Please wait a moment." }, 429);
 
-    const contentLength = Number(request.headers.get("content-length") ?? "0");
-    if (contentLength > 16_384) return json({ error: "Request is too large" }, 413);
-
     let body: unknown;
     try {
-      body = await request.json();
-    } catch {
+      body = await readJsonLimited(request);
+    } catch (error) {
+      if (error instanceof Error && error.message === "BODY_TOO_LARGE") {
+        return json({ error: "Request is too large" }, 413);
+      }
       return json({ error: "Invalid JSON body" }, 400);
     }
     const messages = (body as { messages?: unknown } | null)?.messages;
