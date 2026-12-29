@@ -4,11 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "build": "npm run typecheck",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run", 
-    "build" : "wrangler deploy" 
-
-
+    "test": "vitest run",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
@@ -18,4 +16,3 @@
     "wrangler": "^4.0.0"
   }
 }
-
