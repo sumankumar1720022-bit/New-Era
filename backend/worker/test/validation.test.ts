@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validMessages } from "../src/index";
+import { getFirebaseProjectId, validMessages } from "../src/index";
 
 describe("validMessages", () => {
   it("accepts a normal user message", () => {
@@ -18,5 +18,21 @@ describe("validMessages", () => {
 
   it("rejects a message over the per-message limit", () => {
     expect(validMessages([{ role: "user", content: "x".repeat(4001) }])).toBe(false);
+  });
+});
+
+describe("getFirebaseProjectId", () => {
+  it("returns a trimmed Firebase project ID", () => {
+    expect(getFirebaseProjectId("  new-era-project-123  ")).toBe("new-era-project-123");
+  });
+
+  it("rejects missing or blank project ID bindings", () => {
+    expect(getFirebaseProjectId(undefined)).toBeNull();
+    expect(getFirebaseProjectId("")).toBeNull();
+    expect(getFirebaseProjectId("   ")).toBeNull();
+  });
+
+  it("does not accept non-string values", () => {
+    expect(getFirebaseProjectId(12345)).toBeNull();
   });
 });
