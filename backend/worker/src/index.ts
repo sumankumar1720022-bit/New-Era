@@ -1,6 +1,6 @@
 export interface Env {
   AI: Ai;
-  FIREBASE_PROJECT_ID: string;
+  FIREBASE_ID: string;
   CHAT_LIMITER: RateLimit;
 }
 
@@ -109,7 +109,7 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "GET" && url.pathname === "/health") {
-      const projectId = getFirebaseProjectId(env.FIREBASE_PROJECT_ID);
+      const projectId = getFirebaseProjectId(env.FIREBASE_ID);
       return json({
         ok: true,
         service: "new-era-ai",
@@ -117,7 +117,7 @@ export default {
         authConfigured: projectId !== null,
         firebaseProjectIdStatus: projectId
           ? "configured"
-          : env.FIREBASE_PROJECT_ID === undefined
+          : env.FIREBASE_ID === undefined
             ? "missing"
             : "empty",
       });
@@ -125,7 +125,7 @@ export default {
 
     if (url.pathname !== "/v1/chat") return json({ error: "Not found" }, 404);
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-    const projectId = getFirebaseProjectId(env.FIREBASE_PROJECT_ID);
+    const projectId = getFirebaseProjectId(env.FIREBASE_ID);
     if (!projectId || !env.AI || !env.CHAT_LIMITER) {
       return json({ error: "Service is not configured yet" }, 503);
     }
