@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run", 
+    "build" : "wrangler deploy" 
+
+
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
@@ -15,3 +18,4 @@
     "wrangler": "^4.0.0"
   }
 }
+
