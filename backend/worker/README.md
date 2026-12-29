@@ -27,7 +27,7 @@ Cloudflare currently lists a Workers Free allowance of 100,000 Worker requests/d
 
 1. Create a Cloudflare Worker from this directory.
 2. Enable the Workers AI binding named `AI`.
-3. Create a Firebase project and enable Firebase Authentication (anonymous sign-in can be used for the first private prototype).
+3. Create a Firebase project and enable a suitable sign-in provider. Do not use anonymous sign-in for a public deployment because users could evade per-user rate limits by creating fresh anonymous identities.
 4. Set `FIREBASE_PROJECT_ID` as a Worker secret/variable.
 5. Deploy only after reviewing Firebase app restrictions and the rate-limit configuration.
 6. Add Firebase Auth to the Android app and send its short-lived ID token to `POST /v1/chat`.
