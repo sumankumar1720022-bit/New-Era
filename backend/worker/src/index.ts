@@ -1,4 +1,6 @@
-export interface Env {
+import { CloudinaryEnv, getCloudinaryConfigStatus } from "./cloudinary";
+
+export interface Env extends CloudinaryEnv {
   AI: Ai;
   FIREBASE_ID: string;
   CHAT_LIMITER: RateLimit;
@@ -246,6 +248,7 @@ export default {
         service: "new-era-ai",
         aiConfigured: Boolean(env.AI),
         authConfigured: projectId !== null,
+        cloudinaryConfigStatus: getCloudinaryConfigStatus(env),
         firebaseProjectIdStatus: projectId
           ? "configured"
           : env.FIREBASE_ID === undefined
