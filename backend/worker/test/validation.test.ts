@@ -77,6 +77,20 @@ describe("extractAiReply response variants", () => {
     expect(extractAiReply({ choices: [{ message: { content: null, refusal: "I cannot help with that." } }] }))
       .toBe("I cannot help with that.");
   });
+
+  it("handles wrapped Workers AI results and output-text content blocks", () => {
+    expect(extractAiReply({ result: { choices: [{ message: { content: "Wrapped reply" } }] } }))
+      .toBe("Wrapped reply");
+    expect(extractAiReply({ choices: [{ message: { content: { type: "output_text", text: "Structured reply" } } }] }))
+      .toBe("Structured reply");
+  });
+
+  it("continues to later choices when the first choice is empty", () => {
+    expect(extractAiReply({ choices: [
+      { message: { content: "" } },
+      { message: { content: "Second choice reply" } },
+    ] })).toBe("Second choice reply");
+  });
 });
 
 
