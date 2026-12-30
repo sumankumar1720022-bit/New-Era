@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getFirebaseProjectId, validMessages } from "../src/index";
+import { extractAiReply, getFirebaseProjectId, validMessages } from "../src/index";
 
 describe("validMessages", () => {
   it("accepts a normal user message", () => {
@@ -34,5 +34,22 @@ describe("getFirebaseProjectId", () => {
 
   it("does not accept non-string values", () => {
     expect(getFirebaseProjectId(12345)).toBeNull();
+  });
+});
+
+
+describe("extractAiReply", () => {
+  it("extracts the Workers AI text-generation response", () => {
+    expect(extractAiReply({ response: "  नमस्ते  " })).toBe("नमस्ते");
+  });
+
+  it("extracts OpenAI-compatible chat completion content", () => {
+    expect(extractAiReply({ choices: [{ message: { content: "Hello" } }] })).toBe("Hello");
+  });
+
+  it("rejects missing, empty, or unsupported output", () => {
+    expect(extractAiReply(null)).toBeNull();
+    expect(extractAiReply({ response: " " })).toBeNull();
+    expect(extractAiReply({ choices: [] })).toBeNull();
   });
 });
