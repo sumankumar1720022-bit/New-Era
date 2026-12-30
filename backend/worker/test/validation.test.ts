@@ -53,3 +53,28 @@ describe("extractAiReply", () => {
     expect(extractAiReply({ choices: [] })).toBeNull();
   });
 });
+
+
+describe("extractAiReply response variants", () => {
+  it("extracts text parts from array content", () => {
+    expect(extractAiReply({
+      choices: [{ message: { content: [{ type: "text", text: "Namaste" }] } }],
+    })).toBe("Namaste");
+  });
+
+  it("joins multiple text parts and ignores non-text parts", () => {
+    expect(extractAiReply({
+      choices: [{ message: { content: [
+        { type: "text", text: "Hello" },
+        { type: "image", image: {} },
+        { type: "text", text: "Yara" },
+      ] } }],
+    })).toBe("Hello\\nYara");
+  });
+
+  it("uses a plain choice text or a refusal when message content is absent", () => {
+    expect(extractAiReply({ choices: [{ text: "Fallback text" }] })).toBe("Fallback text");
+    expect(extractAiReply({ choices: [{ message: { content: null, refusal: "I cannot help with that." } }] }))
+      .toBe("I cannot help with that.");
+  });
+});
