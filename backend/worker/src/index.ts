@@ -56,6 +56,20 @@ async function readJsonLimited(request: Request): Promise<unknown | undefined> {
   return JSON.parse(new TextDecoder().decode(merged));
 }
 
+export function extractAiReply(value: unknown): string | null {
+  if (!value || typeof value !== "object") return null;
+  const result = value as {
+    response?: unknown;
+    choices?: Array<{ message?: { content?: unknown } }>;
+  };
+  if (typeof result.response === "string" && result.response.trim()) {
+    return result.response.trim();
+  }
+  const content = result.choices?.[0]?.message?.content;
+  if (typeof content === "string" && content.trim()) return content.trim();
+  return null;
+}
+
 function validMessages(value: unknown): value is ChatMessage[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > 12) return false;
   return value.every((item) =>
@@ -161,12 +175,18 @@ export default {
     try {
       const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
         messages: prompt,
-        max_tokens: 512,
-      }) as { response?: string };
-      if (typeof result.response !== "string" || !result.response.trim()) {
+        max_completion_tokens: 512,
+      }) as unknown;
+      const reply = extractAiReply(result);
+      if (!reply) {
+        const outputKeys = result && typeof result === "object" ? Object.keys(result) : [];
+        console.error("Workers AI returned an unrecognized or empty output", {
+          outputKeys,
+          outputType: typeof result,
+        });
         return json({ error: "The AI service returned an empty response. Please try again." }, 502);
       }
-      return json({ reply: result.response.trim() });
+      return json({ reply });
     } catch (error) {
       const detail = error instanceof Error
         ? { name: error.name, message: error.message.slice(0, 500) }
