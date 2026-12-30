@@ -39,7 +39,12 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon -PversionCode=${{ github.run_number }} :app:assembleDebug
+
+      - name: Report generated app version
+        run: |
+          echo "Android versionCode: ${{ github.run_number }}"
+          echo "Android versionName: 0.2.${{ github.run_number }}"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
