@@ -273,13 +273,21 @@ private fun DarkField(
     secret: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text
 ) {
+    var valueVisible by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth(),
         label = { Text(label) },
         singleLine = true,
-        visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        visualTransformation = if (secret && !valueVisible) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        trailingIcon = {
+            if (secret) {
+                TextButton(onClick = { valueVisible = !valueVisible }) {
+                    Text(if (valueVisible) "🙈" else "👁", color = Cyan)
+                }
+            }
+        },
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = Color.White,
@@ -376,12 +384,21 @@ private fun postJson(url: String, body: String, bearerToken: String? = null): JS
         if (statusCode !in 200..299) {
             val firebaseError = response.optJSONObject("error")?.optString("message")
             val workerError = response.optString("error")
-            val detail = when {
-                !firebaseError.isNullOrBlank() -> firebaseError
-                workerError.isNotBlank() -> workerError
-                else -> "HTTP $statusCode"
+            val detail = when (firebaseError?.uppercase()) {
+                "INVALID_LOGIN_CREDENTIALS", "EMAIL_NOT_FOUND", "INVALID_PASSWORD" ->
+                    "ईमेल या पासवर्ड सही नहीं है। Firebase Authentication में इसी यूज़र का Email/Password अकाउंट जाँचें।"
+                "USER_DISABLED" -> "यह Firebase अकाउंट बंद है। Firebase Console में अकाउंट की स्थिति जाँचें।"
+                "OPERATION_NOT_ALLOWED" -> "Firebase Console में Authentication → Sign-in method → Email/Password सक्षम करें।"
+                "API_KEY_INVALID", "INVALID_API_KEY" -> "Firebase Web API Key गलत है। Firebase Project Settings से Web API Key जाँचें।"
+                "TOO_MANY_ATTEMPTS_TRY_LATER" -> "कई असफल प्रयास हुए हैं। थोड़ी देर बाद फिर कोशिश करें।"
+                "INVALID_EMAIL" -> "ईमेल पता सही प्रारूप में दर्ज करें।"
+                else -> when {
+                    !firebaseError.isNullOrBlank() -> firebaseError
+                    workerError.isNotBlank() -> workerError
+                    else -> "HTTP $statusCode"
+                }
             }
-            throw IllegalStateException("कनेक्शन त्रुटि: $detail")
+            throw IllegalStateException("साइन-इन/कनेक्शन समस्या: $detail")
         }
         return response
     } finally {
