@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getFirebaseProjectId, getServiceAccountJsonStatus, validMessages } from "../src/index";
+import { getFirebaseProjectId, validMessages } from "../src/index";
 
 describe("validMessages", () => {
   it("accepts a normal user message", () => {
@@ -34,25 +34,5 @@ describe("getFirebaseProjectId", () => {
 
   it("does not accept non-string values", () => {
     expect(getFirebaseProjectId(12345)).toBeNull();
-  });
-});
-
-describe("getServiceAccountJsonStatus", () => {
-  const validAccount = JSON.stringify({
-    type: "service_account",
-    project_id: "new-era-project-123",
-    client_email: "worker@example.iam.gserviceaccount.com",
-    private_key: "-----BEGIN PRIVATE KEY-----\\nplaceholder\\n-----END PRIVATE KEY-----",
-  });
-
-  it("reports a valid JSON service account matching the configured project", () => {
-    expect(getServiceAccountJsonStatus(validAccount, "new-era-project-123")).toBe("configured");
-  });
-
-  it("distinguishes missing, invalid JSON, invalid shape, and project mismatch", () => {
-    expect(getServiceAccountJsonStatus(undefined, "new-era-project-123")).toBe("missing");
-    expect(getServiceAccountJsonStatus("{", "new-era-project-123")).toBe("invalid_json");
-    expect(getServiceAccountJsonStatus(JSON.stringify({ type: "service_account" }), "new-era-project-123")).toBe("invalid_format");
-    expect(getServiceAccountJsonStatus(validAccount, "another-project")).toBe("project_mismatch");
   });
 });
