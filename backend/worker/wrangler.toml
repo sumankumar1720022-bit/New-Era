@@ -2,6 +2,8 @@ name = "new-era-ai"
 main = "src/index.ts"
 compatibility_date = "2026-12-29"
 
+[previews]
+
 [ai]
 binding = "AI"
 
