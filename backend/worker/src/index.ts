@@ -14,7 +14,7 @@ export function isCurrentInfoQuery(query: string): boolean {
 function newsSearchTerms(query: string): string {
   const cleaned = query
     .replace(/\b(what'?s|what is|tell me|show me|give me|latest|live|breaking|today'?s?|today|current|recent|news|headlines|please|in|for|about)\b/giu, " ")
-    .replace(/आज की खबर|ताज़ा खबर|ताजा खबर|लाइव न्यूज़|लाइव न्यूज|समाचार|अभी की खबर/giu, " ")
+    .replace(/आज की खबर|ताज़ा खबर|ताजा खबर|लाइव न्यूज़|लाइव न्यूज|समाचार|अभी की खबर|आजकल|क्या है|क्या चल रहा है|बताओ|बताइए/giu, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 160);
