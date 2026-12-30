@@ -1,0 +1,50 @@
+name: OpenAI API Authentication Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  authentication-check:
+    name: Verify API key authentication (no model usage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check secret and authenticate with Models API
+        shell: bash
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${OPENAI_API_KEY:-}" ]]; then
+            echo "::error::Repository secret OPENAI_API_KEY is missing."
+            exit 1
+          fi
+
+          config_file="$(mktemp)"
+          response_file="$(mktemp)"
+          trap 'rm -f "$config_file" "$response_file"' EXIT
+          chmod 600 "$config_file" "$response_file"
+
+          # Keep the key out of the command line and logs.
+          printf 'url = "https://api.openai.com/v1/models"\nheader = "Authorization: Bearer %s"\n' "$OPENAI_API_KEY" > "$config_file"
+          unset OPENAI_API_KEY
+
+          status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' --config "$config_file")"
+
+          case "$status" in
+            200)
+              echo "Authentication successful. Models List endpoint returned HTTP 200."
+              echo "No model was run and no inference tokens were requested."
+              ;;
+            401|403)
+              echo "::error::Authentication was rejected (HTTP $status). Check the secret name and API key permissions."
+              exit 1
+              ;;
+            *)
+              echo "::error::Authentication check could not be completed (HTTP $status). No response body or secret was printed."
+              exit 1
+              ;;
+          esac
