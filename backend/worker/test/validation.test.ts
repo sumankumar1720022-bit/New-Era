@@ -69,7 +69,7 @@ describe("extractAiReply response variants", () => {
         { type: "image", image: {} },
         { type: "text", text: "Yara" },
       ] } }],
-    })).toBe("Hello\\nYara");
+    })).toBe("Hello\nYara");
   });
 
   it("uses a plain choice text or a refusal when message content is absent", () => {
