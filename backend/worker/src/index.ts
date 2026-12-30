@@ -159,7 +159,7 @@ export default {
     ];
 
     try {
-      const result = await env.AI.run("@cf/meta/llama-3.2-3b-instruct", {
+      const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
         messages: prompt,
         max_tokens: 512,
       }) as { response?: string };
