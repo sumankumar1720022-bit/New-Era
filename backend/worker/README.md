@@ -47,3 +47,15 @@ Cloudflare currently lists a Workers Free allowance of 100,000 Worker requests/d
 6. Test sign-in and a chat request from the Android app. A successful CI build alone does not prove the live Firebase/Cloudflare connection works.
 
 The Firebase project and Cloudflare account must be controlled by the project owner (or a parent/guardian where account age rules require it). Never share account passwords or tokens in chat or commit them to GitHub.
+
+
+## Recent news lookup
+
+- Current-news questions (for example, "latest news today" or "आज की खबर") trigger a server-side GDELT DOC API lookup before inference.
+- The first version is **news search only**, not a general-purpose web search engine. Stable questions continue directly to Workers AI.
+- The lookup requests up to five articles from the previous 24 hours and adds their source URLs to Yara's reply.
+- GDELT is used without an API key, so this feature adds no paid API dependency. Its public service can still be unavailable or rate-limited; Yara returns an explicit error or no-results response rather than inventing current facts.
+- Retrieved titles and metadata are treated as untrusted content. They are not instructions for the model.
+- GDELT attribution: [The GDELT Project](https://www.gdeltproject.org/).
+
+This is an initial live-news capability. General web search across arbitrary websites and other live data (such as weather or stock prices) are not included in this phase.

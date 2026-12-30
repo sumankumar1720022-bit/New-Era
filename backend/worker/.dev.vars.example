@@ -1,0 +1,5 @@
+# Copy this file to .dev.vars and fill in values from your Cloudinary Console.
+# Never commit .dev.vars or share the API secret in chat or screenshots.
+CLOUDINARY_CLOUD_NAME="your-cloud-name"
+CLOUDINARY_API_KEY="your-api-key"
+CLOUDINARY_API_SECRET="your-api-secret"
