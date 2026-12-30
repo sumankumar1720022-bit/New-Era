@@ -1,6 +1,7 @@
 export interface Env {
   AI: Ai;
   FIREBASE_ID: string;
+  FIREBASE_SERVICE_ACCOUNT_JSON?: string;
   CHAT_LIMITER: RateLimit;
 }
 
@@ -8,6 +9,53 @@ export function getFirebaseProjectId(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const projectId = value.trim();
   return projectId.length > 0 ? projectId : null;
+}
+
+export type ServiceAccountJsonStatus =
+  | "missing"
+  | "invalid_json"
+  | "invalid_format"
+  | "project_mismatch"
+  | "configured";
+
+/**
+ * Checks the optional service-account secret's JSON shape without returning
+ * or logging any credential material. The Worker still verifies Firebase ID
+ * tokens with Google's public JWKs; this secret is not used to authenticate users.
+ */
+export function getServiceAccountJsonStatus(
+  value: unknown,
+  expectedProjectId: string | null,
+): ServiceAccountJsonStatus {
+  if (typeof value !== "string" || value.trim().length === 0) return "missing";
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return "invalid_json";
+  }
+
+  if (!parsed || typeof parsed !== "object") return "invalid_format";
+  const account = parsed as {
+    type?: unknown;
+    project_id?: unknown;
+    client_email?: unknown;
+    private_key?: unknown;
+  };
+  if (
+    account.type !== "service_account" ||
+    typeof account.project_id !== "string" ||
+    typeof account.client_email !== "string" ||
+    !account.client_email.includes("@") ||
+    typeof account.private_key !== "string" ||
+    !account.private_key.includes("PRIVATE KEY")
+  ) return "invalid_format";
+
+  if (!expectedProjectId || account.project_id !== expectedProjectId) {
+    return "project_mismatch";
+  }
+  return "configured";
 }
 
 type ChatRole = "user" | "assistant";
@@ -120,6 +168,10 @@ export default {
           : env.FIREBASE_ID === undefined
             ? "missing"
             : "empty",
+        firebaseServiceAccountJsonStatus: getServiceAccountJsonStatus(
+          env.FIREBASE_SERVICE_ACCOUNT_JSON,
+          projectId,
+        ),
       });
     }
 
