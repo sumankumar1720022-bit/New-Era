@@ -123,40 +123,67 @@ async function readJsonLimited(request: Request): Promise<unknown | undefined> {
 
 function textFromContent(value: unknown): string | null {
   if (typeof value === "string") return value.trim() || null;
-  if (!Array.isArray(value)) return null;
-  const parts = value
-    .filter((part): part is { type?: unknown; text?: unknown } =>
-      part !== null && typeof part === "object"
-    )
-    .filter((part) => part.type === "text" && typeof part.text === "string")
-    .map((part) => (part.text as string).trim())
-    .filter(Boolean);
-  return parts.length ? parts.join("\n") : null;
+  if (Array.isArray(value)) {
+    const parts = value
+      .filter((part): part is { type?: unknown; text?: unknown } =>
+        part !== null && typeof part === "object"
+      )
+      .filter((part) => (part.type === "text" || part.type === "output_text") && typeof part.text === "string")
+      .map((part) => (part.text as string).trim())
+      .filter(Boolean);
+    return parts.length ? parts.join("\n") : null;
+  }
+  if (value && typeof value === "object") {
+    const part = value as { type?: unknown; text?: unknown; value?: unknown; content?: unknown };
+    if ((part.type === "text" || part.type === "output_text") && typeof part.text === "string") {
+      return part.text.trim() || null;
+    }
+    if (typeof part.text === "string") return part.text.trim() || null;
+    if (typeof part.value === "string") return part.value.trim() || null;
+    if (typeof part.content === "string") return part.content.trim() || null;
+  }
+  return null;
 }
 
 export function extractAiReply(value: unknown): string | null {
   if (!value || typeof value !== "object") return null;
   const result = value as {
     response?: unknown;
+    output_text?: unknown;
+    generated_text?: unknown;
+    result?: unknown;
     choices?: Array<{
       text?: unknown;
       message?: { content?: unknown; refusal?: unknown };
     }>;
   };
-  const direct = textFromContent(result.response);
+
+  const direct = textFromContent(result.response)
+    ?? textFromContent(result.output_text)
+    ?? textFromContent(result.generated_text);
   if (direct) return direct;
 
-  const choice = result.choices?.[0];
-  const messageContent = textFromContent(choice?.message?.content);
-  if (messageContent) return messageContent;
+  // Some API-compatible adapters wrap the model payload under "result".
+  if (result.result && result.result !== value) {
+    const nested = extractAiReply(result.result);
+    if (nested) return nested;
+  }
 
-  const choiceText = textFromContent(choice?.text);
-  if (choiceText) return choiceText;
+  // Inspect every choice: some providers may return an empty first choice.
+  for (const choice of result.choices ?? []) {
+    const messageContent = textFromContent(choice?.message?.content);
+    if (messageContent) return messageContent;
 
-  const refusal = typeof choice?.message?.refusal === "string"
-    ? choice.message.refusal.trim()
-    : "";
-  return refusal || null;
+    const choiceText = textFromContent(choice?.text);
+    if (choiceText) return choiceText;
+
+    const refusal = typeof choice?.message?.refusal === "string"
+      ? choice.message.refusal.trim()
+      : "";
+    if (refusal) return refusal;
+  }
+
+  return null;
 }
 
 function validMessages(value: unknown): value is ChatMessage[] {
