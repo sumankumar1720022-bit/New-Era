@@ -167,7 +167,11 @@ export default {
         return json({ error: "The AI service returned an empty response. Please try again." }, 502);
       }
       return json({ reply: result.response.trim() });
-    } catch {
+    } catch (error) {
+      const detail = error instanceof Error
+        ? { name: error.name, message: error.message.slice(0, 500) }
+        : { name: "UnknownError", message: String(error).slice(0, 500) };
+      console.error("Workers AI inference failed", detail);
       return json({ error: "The AI service is temporarily unavailable. Please try again later." }, 502);
     }
   },
