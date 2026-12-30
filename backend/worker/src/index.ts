@@ -56,18 +56,42 @@ async function readJsonLimited(request: Request): Promise<unknown | undefined> {
   return JSON.parse(new TextDecoder().decode(merged));
 }
 
+function textFromContent(value: unknown): string | null {
+  if (typeof value === "string") return value.trim() || null;
+  if (!Array.isArray(value)) return null;
+  const parts = value
+    .filter((part): part is { type?: unknown; text?: unknown } =>
+      part !== null && typeof part === "object"
+    )
+    .filter((part) => part.type === "text" && typeof part.text === "string")
+    .map((part) => (part.text as string).trim())
+    .filter(Boolean);
+  return parts.length ? parts.join("\\n") : null;
+}
+
 export function extractAiReply(value: unknown): string | null {
   if (!value || typeof value !== "object") return null;
   const result = value as {
     response?: unknown;
-    choices?: Array<{ message?: { content?: unknown } }>;
+    choices?: Array<{
+      text?: unknown;
+      message?: { content?: unknown; refusal?: unknown };
+    }>;
   };
-  if (typeof result.response === "string" && result.response.trim()) {
-    return result.response.trim();
-  }
-  const content = result.choices?.[0]?.message?.content;
-  if (typeof content === "string" && content.trim()) return content.trim();
-  return null;
+  const direct = textFromContent(result.response);
+  if (direct) return direct;
+
+  const choice = result.choices?.[0];
+  const messageContent = textFromContent(choice?.message?.content);
+  if (messageContent) return messageContent;
+
+  const choiceText = textFromContent(choice?.text);
+  if (choiceText) return choiceText;
+
+  const refusal = typeof choice?.message?.refusal === "string"
+    ? choice.message.refusal.trim()
+    : "";
+  return refusal || null;
 }
 
 function validMessages(value: unknown): value is ChatMessage[] {
@@ -176,13 +200,26 @@ export default {
       const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
         messages: prompt,
         max_completion_tokens: 512,
+        chat_template_kwargs: { enable_thinking: false },
       }) as unknown;
       const reply = extractAiReply(result);
       if (!reply) {
-        const outputKeys = result && typeof result === "object" ? Object.keys(result) : [];
+        const output = result && typeof result === "object"
+          ? result as { choices?: Array<{ message?: { content?: unknown; refusal?: unknown }; finish_reason?: unknown }> }
+          : null;
+        const firstChoice = output?.choices?.[0];
+        const content = firstChoice?.message?.content;
         console.error("Workers AI returned an unrecognized or empty output", {
-          outputKeys,
-          outputType: typeof result,
+          outputKeys: result && typeof result === "object" ? Object.keys(result) : [],
+          choiceCount: output?.choices?.length ?? 0,
+          choiceKeys: firstChoice ? Object.keys(firstChoice) : [],
+          messageKeys: firstChoice?.message ? Object.keys(firstChoice.message) : [],
+          contentType: Array.isArray(content) ? "array" : typeof content,
+          contentPartTypes: Array.isArray(content)
+            ? content.map((part) => part && typeof part === "object" ? (part as { type?: unknown }).type : typeof part)
+            : [],
+          hasRefusal: typeof firstChoice?.message?.refusal === "string",
+          finishReason: firstChoice?.finish_reason ?? null,
         });
         return json({ error: "The AI service returned an empty response. Please try again." }, 502);
       }
