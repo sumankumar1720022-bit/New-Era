@@ -257,7 +257,7 @@ private fun NewEraChat() {
                             textToSpeech.stop()
                             speakingMessage = null
                         } else {
-                            val language = if (message.content.any { it in '\\u0900'..'\\u097F' }) {
+                            val language = if (message.content.any { it.code in 0x0900..0x097F }) {
                                 Locale.forLanguageTag("hi-IN")
                             } else {
                                 Locale.getDefault()
