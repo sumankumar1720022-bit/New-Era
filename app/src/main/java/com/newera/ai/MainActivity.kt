@@ -1,6 +1,13 @@
 package com.newera.ai
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -31,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,6 +63,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 
 private const val CHAT_ENDPOINT = "https://new-era-ai.sumankumar1720022.workers.dev/v1/chat"
 private const val FIREBASE_SIGN_IN_ENDPOINT = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword"
@@ -81,6 +91,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun NewEraChat() {
+    val context = LocalContext.current
     val messages = remember {
         mutableStateListOf(ChatLine("assistant", "नमस्ते! मैं Yara हूँ। आज मैं आपकी किस तरह मदद कर सकती हूँ?"))
     }
@@ -92,6 +103,39 @@ private fun NewEraChat() {
     var draft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Firebase से सुरक्षित साइन-इन करें।") }
     var busy by remember { mutableStateOf(false) }
+    var ttsReady by remember { mutableStateOf(false) }
+    var speakingMessage by remember { mutableStateOf<String?>(null) }
+
+    val textToSpeech = remember(context) {
+        TextToSpeech(context) { initStatus ->
+            ttsReady = initStatus == TextToSpeech.SUCCESS
+        }
+    }
+
+    DisposableEffect(textToSpeech) {
+        textToSpeech.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            private val mainHandler = Handler(Looper.getMainLooper())
+
+            override fun onStart(utteranceId: String?) = Unit
+
+            override fun onDone(utteranceId: String?) {
+                mainHandler.post { speakingMessage = null }
+            }
+
+            @Deprecated("Deprecated in Android API")
+            override fun onError(utteranceId: String?) {
+                mainHandler.post { speakingMessage = null }
+            }
+
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                mainHandler.post { speakingMessage = null }
+            }
+        })
+        onDispose {
+            textToSpeech.stop()
+            textToSpeech.shutdown()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -199,7 +243,41 @@ private fun NewEraChat() {
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             items(messages) { message ->
-                MessageBubble(message)
+                MessageBubble(
+                    message = message,
+                    isSpeaking = speakingMessage == message.content,
+                    canSpeak = ttsReady,
+                    onCopy = {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Yara का जवाब", message.content))
+                        Toast.makeText(context, "जवाब कॉपी हो गया", Toast.LENGTH_SHORT).show()
+                    },
+                    onToggleSpeech = {
+                        if (speakingMessage == message.content) {
+                            textToSpeech.stop()
+                            speakingMessage = null
+                        } else {
+                            val language = if (message.content.any { it in '\\u0900'..'\\u097F' }) {
+                                Locale.forLanguageTag("hi-IN")
+                            } else {
+                                Locale.getDefault()
+                            }
+                            val selectedLanguage = if (textToSpeech.isLanguageAvailable(language) >= TextToSpeech.LANG_AVAILABLE) {
+                                language
+                            } else {
+                                Locale.getDefault()
+                            }
+                            textToSpeech.language = selectedLanguage
+                            speakingMessage = message.content
+                            textToSpeech.speak(
+                                message.content,
+                                TextToSpeech.QUEUE_FLUSH,
+                                null,
+                                "yara_reply"
+                            )
+                        }
+                    }
+                )
             }
             if (idToken == null) {
                 item {
@@ -302,7 +380,13 @@ private fun DarkField(
 }
 
 @Composable
-private fun MessageBubble(message: ChatLine) {
+private fun MessageBubble(
+    message: ChatLine,
+    isSpeaking: Boolean,
+    canSpeak: Boolean,
+    onCopy: () -> Unit,
+    onToggleSpeech: () -> Unit
+) {
     val isUser = message.role == "user"
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -329,6 +413,19 @@ private fun MessageBubble(message: ChatLine) {
                     letterSpacing = 1.2.sp
                 )
                 Text(message.content, color = Color(0xFFF1F4FF), fontSize = 14.sp, lineHeight = 20.sp)
+                if (!isUser) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onCopy) {
+                            Text("कॉपी", color = Cyan, fontSize = 11.sp)
+                        }
+                        TextButton(
+                            onClick = onToggleSpeech,
+                            enabled = canSpeak || isSpeaking
+                        ) {
+                            Text(if (isSpeaking) "⏹ रोकें" else "🔊 सुनें", color = Cyan, fontSize = 11.sp)
+                        }
+                    }
+                }
             }
         }
     }
