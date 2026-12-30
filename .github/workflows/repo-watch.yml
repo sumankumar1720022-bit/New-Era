@@ -1,0 +1,108 @@
+name: Free Repository Watch
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/repo-watch.yml"
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+  issues: read
+
+concurrency:
+  group: free-repository-watch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repository-report:
+    name: Read-only repository and CI report
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect repository status
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const [pulls, issueResponse, runResponse] = await Promise.all([
+              github.paginate(github.rest.pulls.list, {
+                owner, repo, state: "open", per_page: 100,
+                sort: "updated", direction: "desc"
+              }),
+              github.paginate(github.rest.issues.listForRepo, {
+                owner, repo, state: "open", per_page: 100,
+                sort: "updated", direction: "desc"
+              }),
+              github.rest.actions.listWorkflowRunsForRepo({
+                owner, repo, per_page: 20
+              })
+            ]);
+
+            const issues = issueResponse.filter(item => !item.pull_request);
+            const runs = runResponse.data.workflow_runs || [];
+            const summary = core.summary
+              .addHeading("New Era — Repository Watch")
+              .addRaw(`Checked at: ${new Date().toISOString()}  `)
+              .addRaw(`Default branch: ${context.payload.repository?.default_branch || "see repository settings"}`)
+              .addHeading(`Open pull requests (${pulls.length})`);
+
+            if (pulls.length) {
+              summary.addTable([
+                [{data:"PR",header:true},{data:"Title",header:true},{data:"Status",header:true},{data:"Updated",header:true}],
+                ...pulls.map(pr => [
+                  {data:`#${pr.number}`,},
+                  {data:pr.title},
+                  {data:pr.draft ? "Draft" : "Open"},
+                  {data:pr.updated_at}
+                ])
+              ]);
+            } else {
+              summary.addRaw("No open pull requests.  ");
+            }
+
+            summary.addHeading(`Open issues (${issues.length})`);
+            if (issues.length) {
+              summary.addTable([
+                [{data:"Issue",header:true},{data:"Title",header:true},{data:"Updated",header:true}],
+                ...issues.map(issue => [
+                  {data:`#${issue.number}`},
+                  {data:issue.title},
+                  {data:issue.updated_at}
+                ])
+              ]);
+            } else {
+              summary.addRaw("No open issues.  ");
+            }
+
+            summary.addHeading("Latest GitHub Actions runs");
+            if (runs.length) {
+              summary.addTable([
+                [{data:"Workflow",header:true},{data:"Branch",header:true},{data:"Status",header:true},{data:"Conclusion",header:true},{data:"Run",header:true}],
+                ...runs.map(run => [
+                  {data:run.name || "Workflow"},
+                  {data:run.head_branch || ""},
+                  {data:run.status || ""},
+                  {data:run.conclusion || "—"},
+                  {data:`#${run.run_number}`,}
+                ])
+              ]);
+            } else {
+              summary.addRaw("No workflow runs were returned.  ");
+            }
+
+            const failures = runs.filter(run =>
+              run.status === "completed" &&
+              ["failure", "cancelled", "timed_out", "action_required"].includes(run.conclusion)
+            );
+            summary.addHeading("Attention");
+            summary.addRaw(failures.length
+              ? `${failures.length} recent completed run(s) need review. This workflow reports status only; it does not retry jobs or modify code.`
+              : "No failed or cancelled runs found in the latest 20 workflow runs. This is a limited recent-history check.");
+
+            await summary.write();
