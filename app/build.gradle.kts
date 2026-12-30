@@ -12,8 +12,11 @@ android {
         applicationId = "com.newera.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        // CI supplies a monotonically increasing versionCode for every workflow run.
+        // Local builds retain a safe development default.
+        val ciVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull()
+        versionCode = ciVersionCode ?: 2
+        versionName = "0.2.$versionCode"
     }
 
     buildFeatures {
