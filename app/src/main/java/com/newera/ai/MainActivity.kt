@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -122,6 +123,10 @@ private fun NewEraChat() {
     var speakingMessage by remember { mutableStateOf<String?>(null) }
     var isListening by remember { mutableStateOf(false) }
     var wakeWordActive by remember { mutableStateOf(WakeWordService.isListening) }
+    var submitVoiceResultAutomatically by remember { mutableStateOf(false) }
+    val wakePreferences = remember(context) {
+        context.getSharedPreferences("new_era_preferences", Context.MODE_PRIVATE)
+    }
 
     val speechRecognizer = remember(context) {
         if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
@@ -129,9 +134,10 @@ private fun NewEraChat() {
 
 
     val startWakeWordListening = {
+        wakePreferences.edit().putBoolean("wake_word_enabled", true).apply()
         ContextCompat.startForegroundService(context, Intent(context, WakeWordService::class.java))
         wakeWordActive = true
-        status = "Hey Yara चालू है। अब आप wake phrase बोल सकते हैं।"
+        status = "Hey Yara अपने-आप सुन रहा है। आप बोल सकते हैं।"
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -158,6 +164,26 @@ private fun NewEraChat() {
         }
     }
 
+    LaunchedEffect(Unit) {
+        val microphoneGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val notificationsGranted = android.os.Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (wakePreferences.getBoolean("wake_word_enabled", false)) {
+            if (microphoneGranted && notificationsGranted) {
+                startWakeWordListening()
+            } else {
+                status = "Hey Yara फिर शुरू करने के लिए New Era को Microphone और Notification अनुमति दें।"
+            }
+        } else if (!wakePreferences.getBoolean("wake_word_setup_done", false)) {
+            wakePreferences.edit().putBoolean("wake_word_setup_done", true).apply()
+            when {
+                !microphoneGranted -> wakeWordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                !notificationsGranted -> notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else -> startWakeWordListening()
+            }
+        }
+    }
+
     val speechPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -181,6 +207,56 @@ private fun NewEraChat() {
         }
     }
 
+    val submitQuestion: (String) -> Unit = { rawQuestion ->
+        val question = rawQuestion.trim()
+        val token = idToken
+        if (question.isNotEmpty() && token != null && !busy) {
+            messages.add(ChatLine("user", question))
+            draft = ""
+            busy = true
+            status = "Yara जवाब तैयार कर रही है…"
+            val history = messages.takeLast(12).toList()
+            scope.launch {
+                try {
+                    val reply = withContext(Dispatchers.IO) { sendChat(token, history) }
+                    messages.add(ChatLine("assistant", reply))
+                    status = "जवाब मिल गया।"
+                } catch (error: Exception) {
+                    status = error.message ?: "AI सेवा से कनेक्शन नहीं हो पाया।"
+                } finally {
+                    busy = false
+                }
+            }
+        } else if (token == null) {
+            draft = question
+            status = "पहले Yara में साइन-इन करें।"
+        }
+    }
+
+    val startSpeechAfterWake = {
+        val activity = context as? ComponentActivity
+        if (activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true && idToken != null) {
+            context.stopService(Intent(context, WakeWordService::class.java))
+            Handler(Looper.getMainLooper()).postDelayed({
+                val recognizer = speechRecognizer
+                if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && recognizer != null) {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    }
+                    submitVoiceResultAutomatically = true
+                    isListening = true
+                    status = "Hey Yara! अब अपना सवाल बोलें…"
+                    recognizer.startListening(intent)
+                }
+            }, 700L)
+        } else {
+            status = if (idToken == null) "Hey Yara detected. बातचीत शुरू करने के लिए पहले साइन-इन करें।" else "Hey Yara detected. ऐप खोलकर बोलना शुरू करें।"
+        }
+    }
+
     val textToSpeech = remember(context) {
         TextToSpeech(context) { initStatus ->
             ttsReady = initStatus == TextToSpeech.SUCCESS
@@ -198,7 +274,8 @@ private fun NewEraChat() {
             override fun onReceive(receiverContext: Context?, intent: Intent?) {
                 when (intent?.action) {
                     WakeWordService.ACTION_WAKE_DETECTED -> {
-                        status = "Hey Yara detected! Yara तैयार है। अब आप बोल सकते हैं।"
+                        status = "Hey Yara detected!"
+                        startSpeechAfterWake()
                     }
                     WakeWordService.ACTION_STATE_CHANGED -> {
                         wakeWordActive = intent.getBooleanExtra(WakeWordService.EXTRA_LISTENING, false)
@@ -231,6 +308,7 @@ private fun NewEraChat() {
             override fun onEndOfSpeech() { isListening = false }
             override fun onError(error: Int) {
                 isListening = false
+                submitVoiceResultAutomatically = false
                 status = when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH -> "आवाज़ स्पष्ट नहीं मिली। फिर से बोलें।"
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "कोई आवाज़ नहीं मिली। फिर से कोशिश करें।"
@@ -242,8 +320,13 @@ private fun NewEraChat() {
                 isListening = false
                 val spokenText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 if (!spokenText.isNullOrBlank()) {
-                    draft = listOf(draft.trim(), spokenText.trim()).filter { it.isNotBlank() }.joinToString(" ")
-                    status = "आवाज़ टेक्स्ट में बदल गई। भेजने से पहले जाँच लें।"
+                    if (submitVoiceResultAutomatically) {
+                        submitVoiceResultAutomatically = false
+                        submitQuestion(spokenText)
+                    } else {
+                        draft = listOf(draft.trim(), spokenText.trim()).filter { it.isNotBlank() }.joinToString(" ")
+                        status = "आवाज़ टेक्स्ट में बदल गई। भेजने से पहले जाँच लें।"
+                    }
                 } else {
                     status = "आवाज़ से टेक्स्ट नहीं मिला।"
                 }
@@ -317,29 +400,6 @@ private fun NewEraChat() {
                 }
             }
 
-            Spacer(Modifier.width(5.dp))
-            Button(
-                onClick = {
-                    if (wakeWordActive) {
-                        context.stopService(Intent(context, WakeWordService::class.java))
-                        wakeWordActive = false
-                        status = "Hey Yara listening बंद है।"
-                    } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            startWakeWordListening()
-                        }
-                    } else {
-                        wakeWordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                },
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = if (wakeWordActive) Color(0xFF8B354A) else Color(0xFF263654)),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 7.dp)
-            ) {
-                Text(if (wakeWordActive) "ERA ON" else "HEY YARA", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            }
         }
 
         Card(
@@ -513,28 +573,7 @@ private fun NewEraChat() {
                 ) { Text(if (isListening) "■" else "🎙", fontSize = 17.sp) }
                 Spacer(Modifier.width(4.dp))
                 Button(
-                    onClick = {
-                        val question = draft.trim()
-                        val token = idToken
-                        if (question.isNotEmpty() && token != null) {
-                            messages.add(ChatLine("user", question))
-                            draft = ""
-                            busy = true
-                            status = "Yara जवाब तैयार कर रही है…"
-                            val history = messages.takeLast(12).toList()
-                            scope.launch {
-                                try {
-                                    val reply = withContext(Dispatchers.IO) { sendChat(token, history) }
-                                    messages.add(ChatLine("assistant", reply))
-                                    status = "जवाब मिल गया।"
-                                } catch (error: Exception) {
-                                    status = error.message ?: "AI सेवा से कनेक्शन नहीं हो पाया।"
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        }
-                    },
+                    onClick = { submitQuestion(draft) },
                     enabled = !busy && draft.isNotBlank(),
                     shape = RoundedCornerShape(15.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Violet),
