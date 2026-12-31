@@ -34,6 +34,8 @@ class WakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            getSharedPreferences("new_era_preferences", Context.MODE_PRIVATE)
+                .edit().putBoolean("wake_word_enabled", false).apply()
             listening = false
             runCatching { audioRecord?.stop() }
             stopSelf()
