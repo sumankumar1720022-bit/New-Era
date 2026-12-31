@@ -250,7 +250,10 @@ class WakeWordService : Service() {
     }
 
     companion object {
-        @Volatile var isListening: Boolean = false\n            private set\n\n        const val ACTION_STOP = "com.newera.ai.action.STOP_WAKE_WORD"
+        @Volatile var isListening: Boolean = false
+            private set
+
+        const val ACTION_STOP = "com.newera.ai.action.STOP_WAKE_WORD"
         const val ACTION_WAKE_DETECTED = "com.newera.ai.action.WAKE_DETECTED"
         const val ACTION_STATE_CHANGED = "com.newera.ai.action.WAKE_STATE_CHANGED"
         const val EXTRA_WAKE_DETECTED = "wake_detected"
