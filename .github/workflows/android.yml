@@ -51,7 +51,7 @@ jobs:
           cp "$MODEL_DIR/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx" app/src/main/assets/kws/joiner.int8.onnx
           cp "$MODEL_DIR/tokens.txt" app/src/main/assets/kws/tokens.txt
           cp "$MODEL_DIR/bpe.model" app/src/main/assets/kws/bpe.model
-          printf 'HEY ERA @HEY_ERA\\n' > /tmp/hey-era-keywords-raw.txt
+          printf '%s\\n' 'HEY ERA @HEY_ERA' > /tmp/hey-era-keywords-raw.txt
           python -m pip install --disable-pip-version-check sherpa-onnx==1.13.5
           sherpa-onnx-cli text2token --tokens app/src/main/assets/kws/tokens.txt --tokens-type bpe --bpe-model app/src/main/assets/kws/bpe.model /tmp/hey-era-keywords-raw.txt app/src/main/assets/kws/hey-era-keywords.txt
           test -s app/src/main/assets/kws/hey-era-keywords.txt
