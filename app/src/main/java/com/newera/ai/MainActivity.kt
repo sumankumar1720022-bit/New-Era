@@ -113,14 +113,40 @@ private fun NewEraChat() {
     var password by remember { mutableStateOf("") }
     var idToken by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Firebase से सुरक्षित साइन-इन करें।") }
+    var status by remember { mutableStateOf(if ((context as? ComponentActivity)?.intent?.getBooleanExtra(WakeWordService.EXTRA_WAKE_DETECTED, false) == true) "Hey Era detected! Yara खुल गई है। अब माइक्रोफोन से बोलें।" else "Firebase से सुरक्षित साइन-इन करें।") }
     var busy by remember { mutableStateOf(false) }
     var ttsReady by remember { mutableStateOf(false) }
     var speakingMessage by remember { mutableStateOf<String?>(null) }
     var isListening by remember { mutableStateOf(false) }
+    var wakeWordActive by remember { mutableStateOf(false) }
 
     val speechRecognizer = remember(context) {
         if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
+    }
+
+
+    val startWakeWordListening = {
+        ContextCompat.startForegroundService(context, Intent(context, WakeWordService::class.java))
+        wakeWordActive = true
+        status = "Hey Era चालू है। अब आप wake phrase बोल सकते हैं।"
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { startWakeWordListening() }
+
+    val wakeWordPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                startWakeWordListening()
+            }
+        } else {
+            status = "Hey Era के लिए माइक्रोफोन अनुमति आवश्यक है।"
+        }
     }
 
     val speechPermissionLauncher = rememberLauncherForActivityResult(
@@ -251,6 +277,30 @@ private fun NewEraChat() {
                     Spacer(Modifier.width(6.dp))
                     Text(if (idToken != null) "CONNECTED" else "SECURE", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
+            }
+
+            Spacer(Modifier.width(5.dp))
+            Button(
+                onClick = {
+                    if (wakeWordActive) {
+                        context.stopService(Intent(context, WakeWordService::class.java))
+                        wakeWordActive = false
+                        status = "Hey Era listening बंद है।"
+                    } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            startWakeWordListening()
+                        }
+                    } else {
+                        wakeWordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = if (wakeWordActive) Color(0xFF8B354A) else Color(0xFF263654)),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 7.dp)
+            ) {
+                Text(if (wakeWordActive) "ERA ON" else "HEY ERA", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             }
         }
 
