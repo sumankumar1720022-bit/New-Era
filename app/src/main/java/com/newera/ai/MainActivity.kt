@@ -124,6 +124,7 @@ private fun NewEraChat() {
     var isListening by remember { mutableStateOf(false) }
     var wakeWordActive by remember { mutableStateOf(WakeWordService.isListening) }
     var submitVoiceResultAutomatically by remember { mutableStateOf(false) }
+    var restartWakeAfterVoiceTurn by remember { mutableStateOf(false) }
     val wakePreferences = remember(context) {
         context.getSharedPreferences("new_era_preferences", Context.MODE_PRIVATE)
     }
@@ -225,6 +226,10 @@ private fun NewEraChat() {
                     status = error.message ?: "AI सेवा से कनेक्शन नहीं हो पाया।"
                 } finally {
                     busy = false
+                    if (restartWakeAfterVoiceTurn) {
+                        restartWakeAfterVoiceTurn = false
+                        startWakeWordListening()
+                    }
                 }
             }
         } else if (token == null) {
@@ -247,6 +252,7 @@ private fun NewEraChat() {
                         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                     }
                     submitVoiceResultAutomatically = true
+                    restartWakeAfterVoiceTurn = true
                     isListening = true
                     status = "Hey Yara! अब अपना सवाल बोलें…"
                     recognizer.startListening(intent)
@@ -314,6 +320,10 @@ private fun NewEraChat() {
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "कोई आवाज़ नहीं मिली। फिर से कोशिश करें।"
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "माइक्रोफोन अनुमति उपलब्ध नहीं है।"
                     else -> "Voice Input पूरा नहीं हुआ (कोड $error)।"
+                }
+                if (restartWakeAfterVoiceTurn) {
+                    restartWakeAfterVoiceTurn = false
+                    startWakeWordListening()
                 }
             }
             override fun onResults(results: Bundle?) {
