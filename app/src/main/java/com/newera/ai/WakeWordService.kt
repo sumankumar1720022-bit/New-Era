@@ -121,10 +121,10 @@ class WakeWordService : Service() {
                 listening = false
             } finally {
                 runCatching { audioRecord?.stop() }
-                audioRecord?.release()
+                runCatching { audioRecord?.release() }
                 audioRecord = null
                 stream = null
-                spotter?.release()
+                runCatching { spotter?.release() }
                 spotter = null
                 if (!listening) stopSelf()
             }
@@ -179,11 +179,11 @@ class WakeWordService : Service() {
         listening = false
         runCatching { audioRecord?.stop() }
         worker?.interrupt()
-        audioRecord?.release()
+        runCatching { audioRecord?.release() }
         audioRecord = null
-        stream?.release()
+        runCatching { stream?.release() }
         stream = null
-        spotter?.release()
+        runCatching { spotter?.release() }
         spotter = null
         super.onDestroy()
     }
