@@ -12,6 +12,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.k2fsa.sherpa.onnx.FeatureConfig
@@ -28,6 +29,7 @@ class WakeWordService : Service() {
     private var worker: Thread? = null
     private var spotter: KeywordSpotter? = null
     private var stream: OnlineStream? = null
+    private var cpuWakeLock: PowerManager.WakeLock? = null
     private var lastDetectionAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -45,6 +47,9 @@ class WakeWordService : Service() {
 
     private fun startKeywordListener() {
         listening = true
+        cpuWakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:HeyYaraWakeWord")
+            .apply { setReferenceCounted(false); acquire() }
         worker = thread(name = "hey-yara-kws") {
             try {
                 val modelDir = "kws/"
@@ -126,6 +131,8 @@ class WakeWordService : Service() {
                 stream = null
                 runCatching { spotter?.release() }
                 spotter = null
+                runCatching { if (cpuWakeLock?.isHeld == true) cpuWakeLock?.release() }
+                cpuWakeLock = null
                 if (!listening) stopSelf()
             }
         }
@@ -185,6 +192,8 @@ class WakeWordService : Service() {
         stream = null
         runCatching { spotter?.release() }
         spotter = null
+        runCatching { if (cpuWakeLock?.isHeld == true) cpuWakeLock?.release() }
+        cpuWakeLock = null
         super.onDestroy()
     }
 
