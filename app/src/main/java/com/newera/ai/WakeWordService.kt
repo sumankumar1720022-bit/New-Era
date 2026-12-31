@@ -52,7 +52,7 @@ class WakeWordService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-        } catch (error: SecurityException) {
+        } catch (error: Exception) {
             Log.e(TAG, "Microphone foreground service permission was not granted", error)
             listening = false
             broadcastListeningState(false)
@@ -62,6 +62,7 @@ class WakeWordService : Service() {
 
         if (worker?.isAlive != true) {
             listening = true
+            isListening = true
             broadcastListeningState(true)
             val listenerThread = thread(name = "hey-yara-kws", start = false) {
                 runKeywordListener()
@@ -101,7 +102,7 @@ class WakeWordService : Service() {
                 numThreads = 2,
                 provider = "cpu"
             )
-            kws = KeywordSpotter(
+            val spotter = KeywordSpotter(
                 assetManager = assets,
                 config = KeywordSpotterConfig(
                     featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
@@ -111,6 +112,7 @@ class WakeWordService : Service() {
                     keywordsThreshold = 0.35f
                 )
             )
+            kws = spotter
 
             val bufferSize = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE,
@@ -119,31 +121,33 @@ class WakeWordService : Service() {
             )
             check(bufferSize > 0) { "AudioRecord buffer configuration is unsupported ($bufferSize)" }
 
-            recorder = AudioRecord(
+            val activeRecorder = AudioRecord(
                 MediaRecorder.AudioSource.VOICE_RECOGNITION,
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
                 maxOf(bufferSize * 2, SAMPLE_RATE / 2)
             )
-            check(recorder?.state == AudioRecord.STATE_INITIALIZED) {
+            recorder = activeRecorder
+            check(activeRecorder.state == AudioRecord.STATE_INITIALIZED) {
                 "Microphone could not be initialized"
             }
-            audioRecord = recorder
-            kwsStream = kws.createStream()
-            recorder?.startRecording()
+            audioRecord = activeRecorder
+            val activeStream = spotter.createStream()
+            kwsStream = activeStream
+            activeRecorder.startRecording()
 
             val buffer = ShortArray(SAMPLE_RATE / 10)
             while (listening && !Thread.currentThread().isInterrupted) {
-                val count = recorder?.read(buffer, 0, buffer.size) ?: break
+                val count = activeRecorder.read(buffer, 0, buffer.size)
                 if (count > 0) {
                     val samples = FloatArray(count) { buffer[it] / 32768.0f }
-                    kwsStream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
-                    while (kws.isReady(kwsStream)) {
-                        kws.decode(kwsStream)
-                        val keyword = kws.getResult(kwsStream).keyword
+                    activeStream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
+                    while (spotter.isReady(activeStream)) {
+                        spotter.decode(activeStream)
+                        val keyword = spotter.getResult(activeStream).keyword
                         if (keyword.isNotBlank()) {
-                            kws.reset(kwsStream)
+                            spotter.reset(activeStream)
                             val now = System.currentTimeMillis()
                             if (now - lastDetectionAt > DETECTION_COOLDOWN_MS) {
                                 lastDetectionAt = now
@@ -164,6 +168,7 @@ class WakeWordService : Service() {
             }
         } finally {
             listening = false
+            isListening = false
             runCatching { recorder?.stop() }
             runCatching { recorder?.release() }
             audioRecord = null
@@ -236,6 +241,7 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         listening = false
+        isListening = false
         runCatching { audioRecord?.stop() }
         worker?.interrupt()
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
@@ -244,7 +250,7 @@ class WakeWordService : Service() {
     }
 
     companion object {
-        const val ACTION_STOP = "com.newera.ai.action.STOP_WAKE_WORD"
+        @Volatile var isListening: Boolean = false\n            private set\n\n        const val ACTION_STOP = "com.newera.ai.action.STOP_WAKE_WORD"
         const val ACTION_WAKE_DETECTED = "com.newera.ai.action.WAKE_DETECTED"
         const val ACTION_STATE_CHANGED = "com.newera.ai.action.WAKE_STATE_CHANGED"
         const val EXTRA_WAKE_DETECTED = "wake_detected"
