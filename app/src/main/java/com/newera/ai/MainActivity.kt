@@ -136,7 +136,13 @@ private fun NewEraChat() {
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { startWakeWordListening() }
+    ) { granted ->
+        if (granted) {
+            startWakeWordListening()
+        } else {
+            status = "Hey Yara चलाने के लिए notification अनुमति दें, ताकि listening दिखे और आप उसे बंद कर सकें।"
+        }
+    }
 
     val wakeWordPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
