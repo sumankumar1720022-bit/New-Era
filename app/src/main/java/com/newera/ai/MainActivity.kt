@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +98,7 @@ private fun NewEraChat() {
         mutableStateListOf(ChatLine("assistant", "नमस्ते! मैं Yara हूँ। आज मैं आपकी किस तरह मदद कर सकती हूँ?"))
     }
     val scope = rememberCoroutineScope()
+    val chatListState = rememberLazyListState()
     var apiKey by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -109,6 +112,12 @@ private fun NewEraChat() {
     val textToSpeech = remember(context) {
         TextToSpeech(context) { initStatus ->
             ttsReady = initStatus == TextToSpeech.SUCCESS
+        }
+    }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            chatListState.animateScrollToItem(messages.lastIndex)
         }
     }
 
@@ -239,6 +248,7 @@ private fun NewEraChat() {
         Text(status, color = Muted, fontSize = 11.sp)
 
         LazyColumn(
+            state = chatListState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
