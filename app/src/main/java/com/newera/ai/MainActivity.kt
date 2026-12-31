@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -88,10 +89,18 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     private val wakeIntentSignal = mutableIntStateOf(0)
 
+    private fun wakeScreenIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (intent?.getBooleanExtra(WakeWordService.EXTRA_WAKE_DETECTED, false) == true) {
+            wakeScreenIfNeeded()
             wakeIntentSignal.intValue += 1
         }
         setContent {
@@ -116,6 +125,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_DETECTED, false)) {
+            wakeScreenIfNeeded()
             wakeIntentSignal.intValue += 1
         }
     }
@@ -227,13 +237,13 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
             }
             if (started.isSuccess) {
                 wakeWordActive = true
-                status = "Hey Yara सुन रहा है।"
+                status = "Hey Era / Hey Yara सुन रहा है।"
             } else {
                 wakeWordActive = false
-                status = "Hey Yara बैकग्राउंड सेवा शुरू नहीं हो पाई।"
+                status = "Hey Era बैकग्राउंड सेवा शुरू नहीं हो पाई।"
             }
         } else {
-            status = "Hey Yara के लिए Microphone और Notification अनुमति दें।"
+            status = "Hey Era के लिए Microphone और Notification अनुमति दें।"
         }
     }
 
@@ -243,7 +253,7 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
             context.startService(Intent(context, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
         }
         wakeWordActive = false
-        status = "Hey Yara listening बंद है।"
+        status = "Hey Era listening बंद है।"
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -252,7 +262,7 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
         if (granted) {
             startWakeWordListening()
         } else {
-            status = "Hey Yara के लिए Notification अनुमति दें ताकि listening नियंत्रण दिखे।"
+            status = "Hey Era के लिए Notification अनुमति दें ताकि listening नियंत्रण दिखे।"
         }
     }
 
@@ -268,7 +278,7 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
                 startWakeWordListening()
             }
         } else {
-            status = "Hey Yara के लिए Microphone अनुमति आवश्यक है।"
+            status = "Hey Era के लिए Microphone अनुमति आवश्यक है।"
         }
     }
 
@@ -300,10 +310,11 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
             draft = ""
             partialTranscript = ""
             busy = true
-            status = "Yara जवाब तैयार कर रही है…"
+            status = "Era जवाब तैयार कर रही है…"
             val historySnapshot = messages.toList()
             val modeSnapshot = responseMode
             scope.launch {
+                var startedSpeaking = false
                 try {
                     val result = withContext(Dispatchers.IO) {
                         sendChat(token, historySnapshot, modeSnapshot)
@@ -322,6 +333,9 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
                         else -> "जवाब तैयार।"
                     }
                     if (fromVoice && autoSpeak && ttsReady) {
+                        startedSpeaking = true
+                        resumeWakeAfterSpeech = restartWakeAfterVoiceTurn
+                        restartWakeAfterVoiceTurn = false
                         speakText(assistantMsg.id, assistantMsg.content)
                     }
                 } catch (error: Exception) {
@@ -338,7 +352,7 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
                 } finally {
                     busy = false
                     lastTurnWasVoice = false
-                    if (restartWakeAfterVoiceTurn) {
+                    if (!startedSpeaking && restartWakeAfterVoiceTurn) {
                         restartWakeAfterVoiceTurn = false
                         startWakeWordListening()
                     }
@@ -346,7 +360,7 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
             }
         } else if (token == null) {
             draft = question
-            status = "पहले Yara में साइन-इन करें।"
+            status = "पहले साइन-इन करें।"
         }
     }
 
@@ -363,13 +377,13 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
                     lastTurnWasVoice = true
                     isListening = true
                     partialTranscript = ""
-                    status = "Hey Yara! अब अपना सवाल बोलें…"
+                    status = "Hey Era! अब अपना सवाल बोलें…"
                     recognizer.startListening(buildSpeechIntent())
                 }
             }, 650L)
         } else {
-            status = if (idToken == null) "Hey Yara detected. बातचीत के लिए पहले साइन-इन करें।"
-            else "Hey Yara detected. ऐप खोलकर सवाल पूछें।"
+            status = if (idToken == null) "Hey Era detected! बातचीत के लिए पहले साइन-इन करें।"
+            else "Hey Era detected! ऐप खोलकर सवाल पूछें।"
         }
     }
 
@@ -381,7 +395,7 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
             if (microphoneGranted && notificationsGranted) {
                 startWakeWordListening()
             } else {
-                status = "Hey Yara शुरू करने के लिए Microphone और Notification अनुमति दें।"
+                status = "Hey Era शुरू करने के लिए Microphone और Notification अनुमति दें।"
             }
         } else if (!prefs.getBoolean("wake_word_setup_done", false)) {
             prefs.edit().putBoolean("wake_word_setup_done", true).apply()
@@ -411,13 +425,13 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
             override fun onReceive(receiverContext: Context?, intent: Intent?) {
                 when (intent?.action) {
                     WakeWordService.ACTION_WAKE_DETECTED -> {
-                        status = "Hey Yara detected!"
+                        status = "Hey Era detected!"
                         startSpeechAfterWake()
                     }
                     WakeWordService.ACTION_STATE_CHANGED -> {
                         wakeWordActive = intent.getBooleanExtra(WakeWordService.EXTRA_LISTENING, false)
                         if (!wakeWordActive && !isListening) {
-                            status = "Hey Yara listening बंद है।"
+                            status = "Hey Era listening बंद है।"
                         }
                     }
                 }
@@ -506,17 +520,20 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
     DisposableEffect(textToSpeech) {
         textToSpeech.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             private val mainHandler = Handler(Looper.getMainLooper())
+            private fun onFinishUtterance(utteranceId: String?) {
+                mainHandler.post {
+                    if (speakingMessageId == utteranceId) speakingMessageId = null
+                    if (resumeWakeAfterSpeech) {
+                        resumeWakeAfterSpeech = false
+                        startWakeWordListening()
+                    }
+                }
+            }
             override fun onStart(utteranceId: String?) = Unit
-            override fun onDone(utteranceId: String?) {
-                mainHandler.post { if (speakingMessageId == utteranceId) speakingMessageId = null }
-            }
+            override fun onDone(utteranceId: String?) = onFinishUtterance(utteranceId)
             @Deprecated("Deprecated in Android API")
-            override fun onError(utteranceId: String?) {
-                mainHandler.post { if (speakingMessageId == utteranceId) speakingMessageId = null }
-            }
-            override fun onError(utteranceId: String?, errorCode: Int) {
-                mainHandler.post { if (speakingMessageId == utteranceId) speakingMessageId = null }
-            }
+            override fun onError(utteranceId: String?) = onFinishUtterance(utteranceId)
+            override fun onError(utteranceId: String?, errorCode: Int) = onFinishUtterance(utteranceId)
         })
         onDispose {
             textToSpeech.stop()
@@ -540,7 +557,7 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, text)
             }
-            context.startActivity(Intent.createChooser(sendIntent, "Yara का जवाब शेयर करें"))
+            context.startActivity(Intent.createChooser(sendIntent, "Era का जवाब शेयर करें"))
         }
     }
 
@@ -556,6 +573,14 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
         stopSpeaking()
         idToken = null
         status = "आप साइन-आउट हो गए हैं।"
+    }
+
+    val openBatterySettings = {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }.onFailure {
+            Toast.makeText(context, "बैटरी सेटिंग्स नहीं खुल पाईं", Toast.LENGTH_SHORT).show()
+        }
     }
 
     if (showSettings) {
@@ -590,6 +615,8 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
                     stopWakeWordListening()
                 }
             },
+            onTestHeyEra = { startSpeechAfterWake() },
+            onOpenBatterySettings = openBatterySettings,
             onClearChat = clearChat,
             onSignOut = signOut,
             onDismiss = { showSettings = false }
@@ -663,7 +690,7 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
-                        if (wakeWordActive) "YARA ON" else "YARA OFF",
+                        if (wakeWordActive) "ERA ON" else "ERA OFF",
                         color = if (wakeWordActive) AuroraEmerald else AuroraMuted,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold
@@ -708,9 +735,9 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
                         modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("✦  MEET YARA 2.0", color = AuroraCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Text("✦  MEET ERA", color = AuroraCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                         Text("आपका स्मार्ट और सटीक AI असिस्टेंट।", color = AuroraText, fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 29.sp)
-                        Text("Live news, सत्यापित जानकारी, हिंदी/English वॉयस और Hey Yara wake-word — एक सुरक्षित ऐप में।", color = AuroraMuted, fontSize = 13.sp, lineHeight = 19.sp)
+                        Text("“Hey Era” या “Hey Yara” बोलें — स्क्रीन खुलेगी, सवाल सुनेगी और बोलकर सटीक जवाब देगी।", color = AuroraMuted, fontSize = 13.sp, lineHeight = 19.sp)
                         Row(
                             modifier = Modifier.padding(top = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)

@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/ai-backend-foundation
+      - feature/yara-assistant-upgrade
     paths:
       - ".github/workflows/android-release.yml"
       - "app/**"
@@ -43,7 +44,7 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Download and prepare Hey Yara keyword model
+      - name: Download and prepare Hey Era / Hey Yara keyword model
         run: |
           mkdir -p app/src/main/assets/kws
           curl -fL --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2" -o /tmp/hey-yara-kws.tar.bz2
@@ -56,10 +57,13 @@ jobs:
           cp "$MODEL_DIR/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx" app/src/main/assets/kws/joiner.int8.onnx
           cp "$MODEL_DIR/tokens.txt" app/src/main/assets/kws/tokens.txt
           cp "$MODEL_DIR/bpe.model" app/src/main/assets/kws/bpe.model
-          printf '%s\n' 'HEY YARA @HEY_YARA' > /tmp/hey-yara-keywords-raw.txt
+          printf '%s\n' 'HEY ERA @HEY_ERA' 'HEY YARA @HEY_YARA' > /tmp/hey-yara-keywords-raw.txt
           python -m pip install --disable-pip-version-check sherpa-onnx==1.13.5 sentencepiece pypinyin
           sherpa-onnx-cli text2token --tokens app/src/main/assets/kws/tokens.txt --tokens-type bpe --bpe-model app/src/main/assets/kws/bpe.model /tmp/hey-yara-keywords-raw.txt app/src/main/assets/kws/hey-yara-keywords.txt
           test -s app/src/main/assets/kws/hey-yara-keywords.txt
+          grep -q '@HEY_ERA' app/src/main/assets/kws/hey-yara-keywords.txt
+          grep -q '@HEY_YARA' app/src/main/assets/kws/hey-yara-keywords.txt
+          cat app/src/main/assets/kws/hey-yara-keywords.txt
 
       - name: Build debug APK
         run: gradle --no-daemon -PversionCode=${{ github.run_number }} :app:assembleDebug

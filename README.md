@@ -11,9 +11,9 @@
 - **Verified Clickable Sources**: लाइव न्यूज़ (`GDELT`) और तथ्यात्मक प्रश्नों (`Wikipedia`) के स्रोतों के क्लिक करने योग्य कार्ड्स और `● Live News` / `● Verified` बैज।
 - **Rich Markdown Rendering**: **बोल्ड**, *इटैलिक*, `` `inline code` ``, कोड ब्लॉक्स, हेडिंग्स, और बुलेट लिस्ट का नेटिव Compose रेंडरिंग।
 - **Smart Voice Experience**:
-  - ऑन-डिवाइस **Hey Yara** wake-word (`sherpa-onnx`), notification से तुरंत stop नियंत्रण और ऐप हेडर में live `YARA ON / YARA OFF` पिल।
+  - ऑन-डिवाइस **Hey Era / Hey Yara** dual wake-word (`sherpa-onnx`), लॉक-स्क्रीन पर भी खुलने वाला high-priority wake alert, notification से तुरंत stop नियंत्रण, ऐप हेडर में live `ERA ON / ERA OFF` पिल, और Settings में **Test Era** व **Battery** शॉर्टकट।
   - Tap-to-talk में **Auto / हिन्दी (`hi-IN`) / English (`en-IN`)** भाषा चुनाव और लाइव partial transcript।
-  - वॉयस सवालों पर **Auto-speak** विकल्प (`TextToSpeech`, markdown साफ़ करके पढ़ता है)।
+  - वॉयस सवालों पर **Auto-speak** विकल्प (`TextToSpeech`, markdown साफ़ करके पढ़ता है; जवाब बोलकर खत्म होने के बाद ही wake-word फिर से सुनता है ताकि खुद की आवाज़ से ट्रिगर न हो)।
   - प्रत्येक जवाब पर **Copy**, **Listen/Stop**, और **Share** बटन।
 - **Local Persistence & Retry**: चैट हिस्ट्री और यूज़र प्राथमिकताएँ डिवाइस पर सेव रहती हैं (पासवर्ड/API key सेव नहीं होती), `New Chat` और फेल हुए सवाल पर एक-टैप `Retry` बटन।
 

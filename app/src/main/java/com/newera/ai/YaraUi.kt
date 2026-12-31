@@ -678,6 +678,8 @@ internal fun SettingsDialog(
     onSelectVoiceLanguage: (VoiceLanguage) -> Unit,
     onToggleAutoSpeak: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
+    onTestHeyEra: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
     onClearChat: () -> Unit,
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
@@ -690,7 +692,7 @@ internal fun SettingsDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 YaraOrb(size = 28.dp)
-                Text("Yara Settings", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Era Settings", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -739,7 +741,7 @@ internal fun SettingsDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Auto-speak voice replies", color = AuroraText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text("बोलकर पूछने पर Yara खुद जवाब पढ़कर सुनाए", color = AuroraMuted, fontSize = 10.sp)
+                        Text("बोलकर पूछने पर खुद जवाब पढ़कर सुनाए", color = AuroraMuted, fontSize = 10.sp)
                     }
                     Switch(
                         checked = autoSpeak,
@@ -754,7 +756,7 @@ internal fun SettingsDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Hey Yara wake word", color = AuroraText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("Hey Era / Hey Yara", color = AuroraText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         Text(if (wakeWordActive) "ऑन-डिवाइस listening चालू है" else "अभी बंद है", color = AuroraMuted, fontSize = 10.sp)
                     }
                     Switch(
@@ -762,6 +764,25 @@ internal fun SettingsDialog(
                         onCheckedChange = onToggleWakeWord,
                         colors = SwitchDefaults.colors(checkedThumbColor = AuroraBgMid, checkedTrackColor = AuroraEmerald)
                     )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { onDismiss(); onTestHeyEra() },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF12303A), contentColor = AuroraCyan)
+                    ) {
+                        Text("🎙 Test Era", fontSize = 11.sp)
+                    }
+                    Button(
+                        onClick = { onOpenBatterySettings() },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = AuroraSurfaceElevated, contentColor = AuroraText)
+                    ) {
+                        Text("🔋 Battery", fontSize = 11.sp)
+                    }
                 }
 
                 HorizontalDivider(color = AuroraBorder)

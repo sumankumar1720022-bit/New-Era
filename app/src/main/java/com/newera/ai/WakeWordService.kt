@@ -42,9 +42,9 @@ class WakeWordService : Service() {
             return START_NOT_STICKY
         }
 
-        createNotificationChannel()
+        createNotificationChannels()
         try {
-            val notification = buildNotification("Hey Yara listening is active")
+            val notification = buildOngoingNotification("Say \"Hey Era\" or \"Hey Yara\" to talk")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
                     NOTIFICATION_ID,
@@ -57,6 +57,7 @@ class WakeWordService : Service() {
         } catch (error: Exception) {
             Log.e(TAG, "Microphone foreground service permission was not granted", error)
             listening = false
+            isListening = false
             broadcastListeningState(false)
             stopSelf()
             return START_NOT_STICKY
@@ -66,7 +67,7 @@ class WakeWordService : Service() {
             listening = true
             isListening = true
             broadcastListeningState(true)
-            val listenerThread = thread(name = "hey-yara-kws", start = false) {
+            val listenerThread = thread(name = "hey-era-kws", start = false) {
                 runKeywordListener()
             }
             worker = listenerThread
@@ -76,15 +77,13 @@ class WakeWordService : Service() {
     }
 
     private fun runKeywordListener() {
-        var recorder: AudioRecord? = null
         var kws: KeywordSpotter? = null
-        var kwsStream: OnlineStream? = null
         var wakeLock: PowerManager.WakeLock? = null
         var failureMessage: String? = null
 
         try {
             wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:HeyYaraWakeWord")
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:HeyEraWakeWord")
                 .apply {
                     setReferenceCounted(false)
                     acquire()
@@ -110,8 +109,8 @@ class WakeWordService : Service() {
                     featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
                     modelConfig = modelConfig,
                     keywordsFile = modelDir + "hey-yara-keywords.txt",
-                    keywordsScore = 1.6f,
-                    keywordsThreshold = 0.35f
+                    keywordsScore = 1.8f,
+                    keywordsThreshold = 0.25f
                 )
             )
             kws = spotter
@@ -123,68 +122,136 @@ class WakeWordService : Service() {
             )
             check(bufferSize > 0) { "AudioRecord buffer configuration is unsupported ($bufferSize)" }
 
-            val activeRecorder = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(bufferSize * 2, SAMPLE_RATE / 2)
-            )
-            recorder = activeRecorder
-            check(activeRecorder.state == AudioRecord.STATE_INITIALIZED) {
-                "Microphone could not be initialized"
-            }
-            audioRecord = activeRecorder
-            val activeStream = spotter.createStream()
-            kwsStream = activeStream
-            activeRecorder.startRecording()
+            var attempt = 0
+            while (listening && !Thread.currentThread().isInterrupted && attempt < MAX_MIC_RETRIES) {
+                var recorder: AudioRecord? = null
+                var kwsStream: OnlineStream? = null
+                try {
+                    val activeRecorder = AudioRecord(
+                        MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                        SAMPLE_RATE,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        maxOf(bufferSize * 2, SAMPLE_RATE / 2)
+                    )
+                    recorder = activeRecorder
+                    check(activeRecorder.state == AudioRecord.STATE_INITIALIZED) {
+                        "Microphone could not be initialized"
+                    }
+                    audioRecord = activeRecorder
+                    val activeStream = spotter.createStream()
+                    kwsStream = activeStream
+                    activeRecorder.startRecording()
 
-            val buffer = ShortArray(SAMPLE_RATE / 10)
-            while (listening && !Thread.currentThread().isInterrupted) {
-                val count = activeRecorder.read(buffer, 0, buffer.size)
-                if (count > 0) {
-                    val samples = FloatArray(count) { buffer[it] / 32768.0f }
-                    activeStream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
-                    while (spotter.isReady(activeStream)) {
-                        spotter.decode(activeStream)
-                        val keyword = spotter.getResult(activeStream).keyword
-                        if (keyword.isNotBlank()) {
-                            spotter.reset(activeStream)
-                            val now = System.currentTimeMillis()
-                            if (now - lastDetectionAt > DETECTION_COOLDOWN_MS) {
-                                lastDetectionAt = now
-                                Log.i(TAG, "Wake phrase detected")
-                                notifyWakeDetected()
-                                sendBroadcast(Intent(ACTION_WAKE_DETECTED).setPackage(packageName))
+                    val buffer = ShortArray(SAMPLE_RATE / 10)
+                    attempt = 0 // Reset retry counter once recording is healthy.
+                    while (listening && !Thread.currentThread().isInterrupted) {
+                        val count = activeRecorder.read(buffer, 0, buffer.size)
+                        if (count > 0) {
+                            val samples = FloatArray(count) { buffer[it] / 32768.0f }
+                            activeStream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
+                            while (spotter.isReady(activeStream)) {
+                                spotter.decode(activeStream)
+                                val keyword = spotter.getResult(activeStream).keyword
+                                if (keyword.isNotBlank()) {
+                                    spotter.reset(activeStream)
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastDetectionAt > DETECTION_COOLDOWN_MS) {
+                                        lastDetectionAt = now
+                                        Log.i(TAG, "Wake phrase detected: $keyword")
+                                        handleWakeDetected()
+                                    }
+                                }
                             }
+                        } else if (count < 0 && listening) {
+                            throw IllegalStateException("AudioRecord read failed ($count)")
                         }
                     }
-                } else if (count < 0 && listening) {
-                    throw IllegalStateException("AudioRecord read failed ($count)")
+                } catch (micError: Exception) {
+                    if (!listening || Thread.currentThread().isInterrupted) break
+                    attempt += 1
+                    failureMessage = micError.message ?: "microphone busy"
+                    Log.w(TAG, "Microphone attempt $attempt/$MAX_MIC_RETRIES failed: $failureMessage")
+                    if (attempt < MAX_MIC_RETRIES) {
+                        Thread.sleep(MIC_RETRY_DELAY_MS)
+                    }
+                } finally {
+                    runCatching { recorder?.stop() }
+                    runCatching { recorder?.release() }
+                    audioRecord = null
+                    runCatching { kwsStream?.release() }
                 }
             }
         } catch (error: Exception) {
             if (listening) {
-                failureMessage = error.message ?: "microphone/model error"
+                failureMessage = error.message ?: "model initialization error"
                 Log.e(TAG, "Wake-word listener stopped unexpectedly", error)
             }
         } finally {
             listening = false
             isListening = false
-            runCatching { recorder?.stop() }
-            runCatching { recorder?.release() }
             audioRecord = null
-            runCatching { kwsStream?.release() }
             runCatching { kws?.release() }
             runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
             worker = null
 
             if (failureMessage != null) {
-                Log.w(TAG, "Hey Yara listening stopped: $failureMessage")
+                Log.w(TAG, "Hey Era listening stopped: $failureMessage")
             }
             broadcastListeningState(false)
             stopSelf()
         }
+    }
+
+    private fun handleWakeDetected() {
+        val openIntent = Intent(this, MainActivity::class.java)
+            .addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            .putExtra(EXTRA_WAKE_DETECTED, true)
+
+        // Briefly illuminate the screen so Era opens visibly when woken from standby.
+        runCatching {
+            val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+            if (!powerManager.isInteractive) {
+                @Suppress("DEPRECATION")
+                val screenLock = powerManager.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                        PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                        PowerManager.ON_AFTER_RELEASE,
+                    "$packageName:HeyEraScreenWake"
+                )
+                screenLock.acquire(5_000L)
+            }
+        }
+
+        // Notify listeners if MainActivity is already open.
+        sendBroadcast(Intent(ACTION_WAKE_DETECTED).setPackage(packageName))
+
+        // Post a high-priority full-screen wake alert so Android brings Era forward cleanly.
+        val openPendingIntent = PendingIntent.getActivity(
+            this,
+            20,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val alertNotification = NotificationCompat.Builder(this, WAKE_ALERT_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Hey Era!")
+            .setContentText("बोलिए, मैं सुन रही हूँ…")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setAutoCancel(true)
+            .setTimeoutAfter(8_000L)
+            .setContentIntent(openPendingIntent)
+            .setFullScreenIntent(openPendingIntent, true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(WAKE_ALERT_NOTIFICATION_ID, alertNotification)
+
+        // Attempt direct activity launch as well (succeeds when app holds foreground/overlay privileges).
+        runCatching { startActivity(openIntent) }
     }
 
     private fun broadcastListeningState(active: Boolean) {
@@ -195,12 +262,7 @@ class WakeWordService : Service() {
         )
     }
 
-    private fun notifyWakeDetected() {
-        val notification = buildNotification("Hey Yara detected — tap to open Yara")
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
-    }
-
-    private fun buildNotification(message: String): Notification {
+    private fun buildOngoingNotification(message: String): Notification {
         val openIntent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(EXTRA_WAKE_DETECTED, true)
@@ -218,7 +280,7 @@ class WakeWordService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("New Era · Hey Yara")
+            .setContentTitle("New Era · Hey Era")
             .setContentText(message)
             .setContentIntent(openPendingIntent)
             .setOngoing(true)
@@ -228,16 +290,26 @@ class WakeWordService : Service() {
             .build()
     }
 
-    private fun createNotificationChannel() {
+    private fun createNotificationChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
+            val manager = getSystemService(NotificationManager::class.java)
+            val ongoingChannel = NotificationChannel(
                 CHANNEL_ID,
-                "Hey Yara voice activation",
+                "Hey Era voice activation",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Visible notification while Hey Yara wake-word listening is enabled"
+                description = "Visible notification while Hey Era / Hey Yara wake-word listening is enabled"
             }
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            val alertChannel = NotificationChannel(
+                WAKE_ALERT_CHANNEL_ID,
+                "Hey Era wake alerts",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Opens Era when Hey Era or Hey Yara is detected"
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            manager.createNotificationChannel(ongoingChannel)
+            manager.createNotificationChannel(alertChannel)
         }
     }
 
@@ -246,7 +318,9 @@ class WakeWordService : Service() {
         isListening = false
         runCatching { audioRecord?.stop() }
         worker?.interrupt()
-        getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.cancel(NOTIFICATION_ID)
+        manager.cancel(WAKE_ALERT_NOTIFICATION_ID)
         broadcastListeningState(false)
         super.onDestroy()
     }
@@ -260,10 +334,14 @@ class WakeWordService : Service() {
         const val ACTION_STATE_CHANGED = "com.newera.ai.action.WAKE_STATE_CHANGED"
         const val EXTRA_WAKE_DETECTED = "wake_detected"
         const val EXTRA_LISTENING = "listening"
-        private const val TAG = "HeyYaraWakeWord"
+        private const val TAG = "HeyEraWakeWord"
         private const val CHANNEL_ID = "hey_yara_voice_activation"
+        private const val WAKE_ALERT_CHANNEL_ID = "hey_era_wake_alert"
         private const val NOTIFICATION_ID = 4102
+        private const val WAKE_ALERT_NOTIFICATION_ID = 4103
         private const val SAMPLE_RATE = 16000
-        private const val DETECTION_COOLDOWN_MS = 8000L
+        private const val DETECTION_COOLDOWN_MS = 4000L
+        private const val MAX_MIC_RETRIES = 3
+        private const val MIC_RETRY_DELAY_MS = 2000L
     }
 }
