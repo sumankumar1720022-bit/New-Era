@@ -160,6 +160,7 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
     var busy by remember { mutableStateOf(false) }
     var ttsReady by remember { mutableStateOf(false) }
     var speakingMessageId by remember { mutableStateOf<String?>(null) }
+    var resumeWakeAfterSpeech by remember { mutableStateOf(false) }
     var isListening by remember { mutableStateOf(false) }
     var partialTranscript by remember { mutableStateOf("") }
     var wakeWordActive by remember { mutableStateOf(WakeWordService.isListening) }
@@ -575,12 +576,13 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
         status = "आप साइन-आउट हो गए हैं।"
     }
 
-    val openBatterySettings = {
+    val openBatterySettings: () -> Unit = {
         runCatching {
             context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }.onFailure {
             Toast.makeText(context, "बैटरी सेटिंग्स नहीं खुल पाईं", Toast.LENGTH_SHORT).show()
         }
+        Unit
     }
 
     if (showSettings) {
