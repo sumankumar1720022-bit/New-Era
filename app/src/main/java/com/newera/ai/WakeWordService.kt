@@ -38,14 +38,14 @@ class WakeWordService : Service() {
             return START_NOT_STICKY
         }
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification("Hey Era listening is active"))
+        startForeground(NOTIFICATION_ID, buildNotification("Hey Yara listening is active"))
         if (!listening) startKeywordListener()
         return START_NOT_STICKY
     }
 
     private fun startKeywordListener() {
         listening = true
-        worker = thread(name = "hey-era-kws") {
+        worker = thread(name = "hey-yara-kws") {
             try {
                 val modelDir = "kws/"
                 val modelConfig = OnlineModelConfig(
@@ -66,7 +66,7 @@ class WakeWordService : Service() {
                     config = KeywordSpotterConfig(
                         featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
                         modelConfig = modelConfig,
-                        keywordsFile = modelDir + "hey-era-keywords.txt",
+                        keywordsFile = modelDir + "hey-yara-keywords.txt",
                         keywordsScore = 1.6f,
                         keywordsThreshold = 0.35f
                     )
@@ -117,7 +117,7 @@ class WakeWordService : Service() {
                 kws.release()
             } catch (error: Exception) {
                 Log.e(TAG, "Wake-word listener stopped", error)
-                updateNotification("Hey Era stopped: ${error.message ?: "microphone/model error"}")
+                updateNotification("Hey Yara stopped: ${error.message ?: "microphone/model error"}")
                 listening = false
             } finally {
                 runCatching { audioRecord?.stop() }
@@ -132,7 +132,7 @@ class WakeWordService : Service() {
     }
 
     private fun notifyWakeDetected() {
-        val notification = buildNotification("Hey Era detected — tap to open Yara")
+        val notification = buildNotification("Hey Yara detected — tap to open Yara")
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(NOTIFICATION_ID, notification)
     }
@@ -152,7 +152,7 @@ class WakeWordService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("New Era · Hey Era")
+            .setContentTitle("New Era · Hey Yara")
             .setContentText(message)
             .setContentIntent(openPendingIntent)
             .setOngoing(true)
@@ -169,8 +169,8 @@ class WakeWordService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                CHANNEL_ID, "Hey Era voice activation", NotificationManager.IMPORTANCE_LOW
-            ).apply { description = "Visible notification while Hey Era wake-word listening is enabled" }
+                CHANNEL_ID, "Hey Yara voice activation", NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "Visible notification while Hey Yara wake-word listening is enabled" }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
@@ -193,7 +193,7 @@ class WakeWordService : Service() {
         const val ACTION_WAKE_DETECTED = "com.newera.ai.action.WAKE_DETECTED"
         const val EXTRA_WAKE_DETECTED = "wake_detected"
         private const val TAG = "HeyEraWakeWord"
-        private const val CHANNEL_ID = "hey_era_voice_activation"
+        private const val CHANNEL_ID = "hey_yara_voice_activation"
         private const val NOTIFICATION_ID = 4102
         private const val SAMPLE_RATE = 16000
         private const val DETECTION_COOLDOWN_MS = 8000L
