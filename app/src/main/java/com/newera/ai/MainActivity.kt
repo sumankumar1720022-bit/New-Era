@@ -2,13 +2,21 @@ package com.newera.ai
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -108,6 +117,34 @@ private fun NewEraChat() {
     var busy by remember { mutableStateOf(false) }
     var ttsReady by remember { mutableStateOf(false) }
     var speakingMessage by remember { mutableStateOf<String?>(null) }
+    var isListening by remember { mutableStateOf(false) }
+
+    val speechRecognizer = remember(context) {
+        if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
+    }
+
+    val speechPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val recognizer = speechRecognizer
+            if (recognizer != null) {
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                }
+                isListening = true
+                status = "आवाज़ सुन रहा हूँ…"
+                recognizer.startListening(intent)
+            } else {
+                status = "इस डिवाइस पर Speech Recognition उपलब्ध नहीं है।"
+            }
+        } else {
+            status = "Voice Input के लिए माइक्रोफोन अनुमति आवश्यक है।"
+        }
+    }
 
     val textToSpeech = remember(context) {
         TextToSpeech(context) { initStatus ->
@@ -118,6 +155,44 @@ private fun NewEraChat() {
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             chatListState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    DisposableEffect(speechRecognizer) {
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { isListening = true }
+            override fun onBeginningOfSpeech() { status = "आवाज़ पहचान रहा हूँ…" }
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() { isListening = false }
+            override fun onError(error: Int) {
+                isListening = false
+                status = when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH -> "आवाज़ स्पष्ट नहीं मिली। फिर से बोलें।"
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "कोई आवाज़ नहीं मिली। फिर से कोशिश करें।"
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "माइक्रोफोन अनुमति उपलब्ध नहीं है।"
+                    else -> "Voice Input पूरा नहीं हुआ (कोड $error)।"
+                }
+            }
+            override fun onResults(results: Bundle?) {
+                isListening = false
+                val spokenText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!spokenText.isNullOrBlank()) {
+                    draft = listOf(draft.trim(), spokenText.trim()).filter { it.isNotBlank() }.joinToString(" ")
+                    status = "आवाज़ टेक्स्ट में बदल गई। भेजने से पहले जाँच लें।"
+                } else {
+                    status = "आवाज़ से टेक्स्ट नहीं मिला।"
+                }
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!partial.isNullOrBlank()) status = "सुन रहा हूँ: $partial"
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        onDispose {
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
         }
     }
 
@@ -317,7 +392,38 @@ private fun NewEraChat() {
                         cursorColor = Cyan
                     )
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(4.dp))
+                Button(
+                    onClick = {
+                        if (isListening) {
+                            speechRecognizer?.stopListening()
+                            isListening = false
+                            status = "Voice Input रोक दिया गया।"
+                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            val recognizer = speechRecognizer
+                            if (recognizer == null) {
+                                status = "इस डिवाइस पर Speech Recognition उपलब्ध नहीं है।"
+                            } else {
+                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                                }
+                                isListening = true
+                                status = "आवाज़ सुन रहा हूँ…"
+                                recognizer.startListening(intent)
+                            }
+                        } else {
+                            speechPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    enabled = !busy,
+                    shape = RoundedCornerShape(15.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (isListening) Color(0xFFB84D66) else Color(0xFF263654)),
+                    modifier = Modifier.size(48.dp)
+                ) { Text(if (isListening) "■" else "🎙", fontSize = 17.sp) }
+                Spacer(Modifier.width(4.dp))
                 Button(
                     onClick = {
                         val question = draft.trim()
