@@ -2,6 +2,9 @@ package com.newera.ai
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -182,6 +185,24 @@ private fun NewEraChat() {
         if (messages.isNotEmpty()) {
             chatListState.animateScrollToItem(messages.lastIndex)
         }
+    }
+
+    DisposableEffect(context) {
+        val wakeReceiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) {
+                if (intent?.action == WakeWordService.ACTION_WAKE_DETECTED) {
+                    status = "Hey Era detected! Yara तैयार है। अब आप बोल सकते हैं।"
+                }
+            }
+        }
+        val filter = IntentFilter(WakeWordService.ACTION_WAKE_DETECTED)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(wakeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            context.registerReceiver(wakeReceiver, filter)
+        }
+        onDispose { runCatching { context.unregisterReceiver(wakeReceiver) } }
     }
 
     DisposableEffect(speechRecognizer) {
