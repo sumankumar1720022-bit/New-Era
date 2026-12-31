@@ -190,8 +190,16 @@ private fun NewEraChat() {
     DisposableEffect(context) {
         val wakeReceiver = object : BroadcastReceiver() {
             override fun onReceive(receiverContext: Context?, intent: Intent?) {
-                if (intent?.action == WakeWordService.ACTION_WAKE_DETECTED) {
-                    status = "Hey Yara detected! Yara तैयार है। अब आप बोल सकते हैं।"
+                when (intent?.action) {
+                    WakeWordService.ACTION_WAKE_DETECTED -> {
+                        status = "Hey Yara detected! Yara तैयार है। अब आप बोल सकते हैं।"
+                    }
+                    WakeWordService.ACTION_STATE_CHANGED -> {
+                        wakeWordActive = intent.getBooleanExtra(WakeWordService.EXTRA_LISTENING, false)
+                        if (!wakeWordActive && status.startsWith("Hey Yara चालू है")) {
+                            status = "Hey Yara listening बंद है।"
+                        }
+                    }
                 }
             }
         }
