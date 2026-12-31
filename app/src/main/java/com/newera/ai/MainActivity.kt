@@ -121,7 +121,7 @@ private fun NewEraChat() {
     var ttsReady by remember { mutableStateOf(false) }
     var speakingMessage by remember { mutableStateOf<String?>(null) }
     var isListening by remember { mutableStateOf(false) }
-    var wakeWordActive by remember { mutableStateOf(false) }
+    var wakeWordActive by remember { mutableStateOf(WakeWordService.isListening) }
 
     val speechRecognizer = remember(context) {
         if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
@@ -195,7 +195,7 @@ private fun NewEraChat() {
                 }
             }
         }
-        val filter = IntentFilter(WakeWordService.ACTION_WAKE_DETECTED)
+        val filter = IntentFilter().apply {\n            addAction(WakeWordService.ACTION_WAKE_DETECTED)\n            addAction(WakeWordService.ACTION_STATE_CHANGED)\n        }
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             context.registerReceiver(wakeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
