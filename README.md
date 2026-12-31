@@ -1,37 +1,69 @@
-# New Era
+# New Era — Yara AI Assistant
 
-A simple Android AI voice assistant with the wake phrase **Yara**.
+एक आधुनिक, सुरक्षित और हिंदी/Hinglish/English सपोर्ट करने वाला Android AI वॉयस असिस्टेंट, जो **Cloudflare Workers AI** और ऑन-डिवाइस **Hey Yara** wake-word के साथ चलता है।
 
-## Current status
+## मुख्य विशेषताएँ (Features)
 
-**Milestone 1 — Android starter:** in progress.
+### Android App (Kotlin + Jetpack Compose)
+- **Aurora Glass UI**: एनिमेटेड `YaraOrb` (idle / listening / thinking स्टेट), आधुनिक डार्क थीम, और साफ रिस्पॉन्स कार्ड्स।
+- **Android 15 Edge-to-Edge & Keyboard Fix**: `enableEdgeToEdge()`, `statusBarsPadding()`, `navigationBarsPadding()`, और `imePadding()` ताकि स्टेटस बार या कीबोर्ड से कोई UI न ढके।
+- **Response Modes**: `🎯 Accurate` (डिफ़ॉल्ट — कम temperature, स्टेप-बाय-स्टेप जाँच), `⚡ Concise`, `📚 Detailed`, और `✨ Creative`।
+- **Verified Clickable Sources**: लाइव न्यूज़ (`GDELT`) और तथ्यात्मक प्रश्नों (`Wikipedia`) के स्रोतों के क्लिक करने योग्य कार्ड्स और `● Live News` / `● Verified` बैज।
+- **Rich Markdown Rendering**: **बोल्ड**, *इटैलिक*, `` `inline code` ``, कोड ब्लॉक्स, हेडिंग्स, और बुलेट लिस्ट का नेटिव Compose रेंडरिंग।
+- **Smart Voice Experience**:
+  - ऑन-डिवाइस **Hey Yara** wake-word (`sherpa-onnx`), notification से तुरंत stop नियंत्रण और ऐप हेडर में live `YARA ON / YARA OFF` पिल।
+  - Tap-to-talk में **Auto / हिन्दी (`hi-IN`) / English (`en-IN`)** भाषा चुनाव और लाइव partial transcript।
+  - वॉयस सवालों पर **Auto-speak** विकल्प (`TextToSpeech`, markdown साफ़ करके पढ़ता है)।
+  - प्रत्येक जवाब पर **Copy**, **Listen/Stop**, और **Share** बटन।
+- **Local Persistence & Retry**: चैट हिस्ट्री और यूज़र प्राथमिकताएँ डिवाइस पर सेव रहती हैं (पासवर्ड/API key सेव नहीं होती), `New Chat` और फेल हुए सवाल पर एक-टैप `Retry` बटन।
 
-The first version contains a minimal Kotlin + Jetpack Compose chat screen. It is a UI scaffold only: AI responses, speech recognition, text-to-speech, and wake-word detection are not connected yet.
+### Cloudflare Worker Backend (`backend/worker`)
+- **Secure Auth & JWK Caching**: Firebase ID token सत्यापन, `Cache-Control` आधारित Google JWK कैशिंग, और per-user rate limiting (`CHAT_LIMITER`)।
+- **Higher Accuracy Grounding**:
+  - सिस्टम प्रॉम्प्ट में वर्तमान **IST + UTC तारीख व समय**।
+  - **GDELT** से पिछले 24 घंटे की ताज़ा खबरों की deduplicated + HTML-decoded खोज (हिंदी, Hinglish, और English क्वेरीज़ के लिए)।
+  - तथ्यात्मक सवालों के लिए **Wikipedia REST API** से मुफ़्त fail-open संदर्भ।
+- **Provider-Neutral Gateway**: डिफ़ॉल्ट रूप से बिना किसी paid key के **Cloudflare Workers AI** चलता है। वैकल्पिक रूप से सर्वर-साइड `OPENAI_API_KEY` सेट करने पर OpenAI-compatible provider अपने-आप इस्तेमाल होता है और फ़ेल होने पर Workers AI पर fallback करता है।
 
-## Tech stack
+## प्रोजेक्ट संरचना
 
-- Kotlin
-- Android
-- Jetpack Compose
-- Material 3
+```text
+app/src/main/java/com/newera/ai/
+  ├─ MainActivity.kt      # Activity lifecycle, edge-to-edge, voice & wake orchestration
+  ├─ YaraUi.kt            # Aurora UI, YaraOrb, Markdown renderer, source cards, Settings dialog
+  ├─ ApiClient.kt         # Firebase sign-in & Worker /v1/chat client
+  ├─ Models.kt            # Typed chat models, modes, languages & local persistence
+  └─ WakeWordService.kt   # On-device Hey Yara sherpa-onnx foreground service
+backend/worker/src/
+  ├─ index.ts             # Worker routes, auth, JWK cache, rate limiting
+  ├─ knowledge.ts         # GDELT live news & Wikipedia factual grounding
+  ├─ providers.ts         # Accuracy modes, prompts & multi-provider gateway
+  └─ cloudinary.ts        # Optional Cloudinary configuration helpers
+docs/
+  └─ JARVIS_INSPIRED_ARCHITECTURE.md
+```
 
-## Build
+## टेस्ट और बिल्ड
 
-1. Open this repository in Android Studio.
-2. Allow Gradle to sync.
-3. Run the `app` configuration on an Android device or emulator.
+### Backend Worker
+```bash
+cd backend/worker
+npm install
+npm test
+npm run build
+```
 
-Requirements: Android Studio with JDK 17 and Android SDK 35 installed.
+### Android APK
+```bash
+gradle --no-daemon :app:assembleDebug
+```
 
-## Planned small steps
+> नोट: ऑन-डिवाइस `Hey Yara` wake-word के लिए CI वर्कफ़्लो (`.github/workflows/android.yml` और `.github/workflows/android-release.yml`) `sherpa-onnx` मॉडल डाउनलोड करके `app/src/main/assets/kws/` में तैयार करते हैं।
 
-1. Verify the starter app builds and launches.
-2. Connect an AI backend without putting provider API keys in the Android app.
-3. Add tap-to-talk speech input and spoken replies.
-4. Evaluate a privacy-conscious, battery-aware **Yara** wake-word approach.
+## सुरक्षा नियम
 
-Wake-word listening will be added only after the basic app and voice flow are working. Background microphone access is subject to Android permissions and platform restrictions.
+- किसी भी AI provider API key, पासवर्ड, या keystore को Android APK या Git में कभी commit न करें।
+- Firebase Web API Key और Email/Password केवल ऐप के साइन-इन फ़ॉर्म में रनटाइम पर उपयोग होते हैं; पासवर्ड या ID token डिस्क पर सेव नहीं किया जाता।
+- बाहरी समाचार और Wikipedia सारांश को हमेशा untrusted डेटा की तरह ट्रीट किया जाता है।
 
-## Security
-
-Do not commit API keys, passwords, signing keys, or private user data. Provider credentials should be kept on a secure backend, not embedded in the APK.
+अधिक आर्किटेक्चर विवरण के लिए [docs/JARVIS_INSPIRED_ARCHITECTURE.md](docs/JARVIS_INSPIRED_ARCHITECTURE.md) देखें।

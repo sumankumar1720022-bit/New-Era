@@ -39,3 +39,8 @@ backend/worker/.dev.vars*
 !backend/worker/.dev.vars.example
 backend/worker/.env*
 !backend/worker/.env.example
+
+# Node.js dependencies
+node_modules/
+backend/worker/node_modules/
+

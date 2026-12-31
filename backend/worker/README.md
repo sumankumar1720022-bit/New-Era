@@ -59,3 +59,13 @@ The Firebase project and Cloudflare account must be controlled by the project ow
 - GDELT attribution: [The GDELT Project](https://www.gdeltproject.org/).
 
 This is an initial live-news capability. General web search across arbitrary websites and other live data (such as weather or stock prices) are not included in this phase.
+
+## v0.3 Accuracy & Gateway Upgrades
+
+- **Response modes (`mode`)**: accepts `"accurate"` (default, lower temperature), `"concise"`, `"detailed"`, or `"creative"`.
+- **Date/time grounding**: injects current UTC and IST (`Asia/Kolkata`) date/time into the system prompt.
+- **Wikipedia factual grounding**: adds a free, time-bounded, fail-open Wikipedia REST summary lookup for factual questions (Hindi `hi.wikipedia.org` for Devanagari, `en.wikipedia.org` otherwise).
+- **Firebase JWK caching**: caches Google's signing keys in isolate memory using `Cache-Control: max-age=...`.
+- **Optional OpenAI-compatible provider**: when server-side `OPENAI_API_KEY` (and optional `OPENAI_BASE_URL`, `OPENAI_MODEL`) secrets are configured, Yara routes through that provider and falls back to Cloudflare Workers AI if it fails.
+- **Structured response metadata**: returns optional `sources` and `meta` (`provider`, `mode`, `grounded`, `responseTimeMs`). Pass `inlineSources: false` when the client renders clickable source cards directly.
+
