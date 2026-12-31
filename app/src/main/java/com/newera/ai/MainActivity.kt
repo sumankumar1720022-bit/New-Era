@@ -116,7 +116,7 @@ private fun NewEraChat() {
     var password by remember { mutableStateOf("") }
     var idToken by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf(if ((context as? ComponentActivity)?.intent?.getBooleanExtra(WakeWordService.EXTRA_WAKE_DETECTED, false) == true) "Hey Era detected! Yara खुल गई है। अब माइक्रोफोन से बोलें।" else "Firebase से सुरक्षित साइन-इन करें।") }
+    var status by remember { mutableStateOf(if ((context as? ComponentActivity)?.intent?.getBooleanExtra(WakeWordService.EXTRA_WAKE_DETECTED, false) == true) "Hey Yara detected! Yara खुल गई है। अब माइक्रोफोन से बोलें।" else "Firebase से सुरक्षित साइन-इन करें।") }
     var busy by remember { mutableStateOf(false) }
     var ttsReady by remember { mutableStateOf(false) }
     var speakingMessage by remember { mutableStateOf<String?>(null) }
@@ -131,7 +131,7 @@ private fun NewEraChat() {
     val startWakeWordListening = {
         ContextCompat.startForegroundService(context, Intent(context, WakeWordService::class.java))
         wakeWordActive = true
-        status = "Hey Era चालू है। अब आप wake phrase बोल सकते हैं।"
+        status = "Hey Yara चालू है। अब आप wake phrase बोल सकते हैं।"
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -148,7 +148,7 @@ private fun NewEraChat() {
                 startWakeWordListening()
             }
         } else {
-            status = "Hey Era के लिए माइक्रोफोन अनुमति आवश्यक है।"
+            status = "Hey Yara के लिए माइक्रोफोन अनुमति आवश्यक है।"
         }
     }
 
@@ -191,7 +191,7 @@ private fun NewEraChat() {
         val wakeReceiver = object : BroadcastReceiver() {
             override fun onReceive(receiverContext: Context?, intent: Intent?) {
                 if (intent?.action == WakeWordService.ACTION_WAKE_DETECTED) {
-                    status = "Hey Era detected! Yara तैयार है। अब आप बोल सकते हैं।"
+                    status = "Hey Yara detected! Yara तैयार है। अब आप बोल सकते हैं।"
                 }
             }
         }
@@ -306,7 +306,7 @@ private fun NewEraChat() {
                     if (wakeWordActive) {
                         context.stopService(Intent(context, WakeWordService::class.java))
                         wakeWordActive = false
-                        status = "Hey Era listening बंद है।"
+                        status = "Hey Yara listening बंद है।"
                     } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -321,7 +321,7 @@ private fun NewEraChat() {
                 colors = ButtonDefaults.buttonColors(containerColor = if (wakeWordActive) Color(0xFF8B354A) else Color(0xFF263654)),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 7.dp)
             ) {
-                Text(if (wakeWordActive) "ERA ON" else "HEY ERA", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text(if (wakeWordActive) "ERA ON" else "HEY YARA", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             }
         }
 
