@@ -209,7 +209,10 @@ private fun NewEraChat() {
                 }
             }
         }
-        val filter = IntentFilter().apply {\n            addAction(WakeWordService.ACTION_WAKE_DETECTED)\n            addAction(WakeWordService.ACTION_STATE_CHANGED)\n        }
+        val filter = IntentFilter().apply {
+            addAction(WakeWordService.ACTION_WAKE_DETECTED)
+            addAction(WakeWordService.ACTION_STATE_CHANGED)
+        }
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             context.registerReceiver(wakeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
