@@ -89,6 +89,7 @@ internal fun YaraOrb(
     size: Dp = 44.dp,
     listening: Boolean = false,
     thinking: Boolean = false,
+    audioLevel: Float = 0f,
     modifier: Modifier = Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "yara_orb")
@@ -113,6 +114,7 @@ internal fun YaraOrb(
 
     val primary = if (listening) AuroraEmerald else if (thinking) AuroraViolet else AuroraCyan
     val secondary = if (listening) AuroraCyan else AuroraViolet
+    val reactivePulse = pulse + audioLevel.coerceIn(0f, 1f) * 0.24f
 
     Canvas(modifier = modifier.size(size)) {
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
@@ -141,7 +143,7 @@ internal fun YaraOrb(
                 center = highlight,
                 radius = baseRadius * 0.95f
             ),
-            radius = baseRadius * 0.64f * (0.96f + (pulse - 0.88f) * 0.3f),
+            radius = baseRadius * 0.64f * (0.96f + (reactivePulse - 0.88f) * 0.3f),
             center = center
         )
 
