@@ -250,8 +250,9 @@ class WakeWordService : Service() {
             .build()
         getSystemService(NotificationManager::class.java).notify(WAKE_ALERT_NOTIFICATION_ID, alertNotification)
 
-        // Attempt direct activity launch as well (succeeds when app holds foreground/overlay privileges).
-        runCatching { startActivity(openIntent) }
+        // Do not launch the Activity directly from this microphone service.
+        // The foreground Activity receives the package-scoped broadcast; when backgrounded,
+        // Android's high-priority notification is the supported user-visible handoff.
     }
 
     private fun broadcastListeningState(active: Boolean) {
