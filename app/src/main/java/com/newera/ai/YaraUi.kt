@@ -125,9 +125,9 @@ internal fun YaraOrb(
             brush = Brush.radialGradient(
                 colors = listOf(primary.copy(alpha = 0.36f), Color.Transparent),
                 center = center,
-                radius = baseRadius * pulse
+                radius = baseRadius * reactivePulse
             ),
-            radius = baseRadius * pulse,
+            radius = baseRadius * reactivePulse,
             center = center
         )
 
