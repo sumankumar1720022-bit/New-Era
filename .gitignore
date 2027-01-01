@@ -33,3 +33,14 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Cloudflare Worker local environment secrets
+backend/worker/.dev.vars*
+!backend/worker/.dev.vars.example
+backend/worker/.env*
+!backend/worker/.env.example
+
+# Node.js dependencies
+node_modules/
+backend/worker/node_modules/
+

@@ -28,6 +28,7 @@ jobs:
           trap 'rm -f "$config_file" "$response_file"' EXIT
           chmod 600 "$config_file" "$response_file"
 
+          # Keep the key out of the command line and logs.
           printf 'url = "https://api.openai.com/v1/models"\nheader = "Authorization: Bearer %s"\n' "$OPENAI_API_KEY" > "$config_file"
           unset OPENAI_API_KEY
 
