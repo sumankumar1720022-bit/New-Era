@@ -79,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.Dispatchers
@@ -163,6 +164,9 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
     var resumeWakeAfterSpeech by remember { mutableStateOf(false) }
     var isListening by remember { mutableStateOf(false) }
     var partialTranscript by remember { mutableStateOf("") }
+    var voiceLevel by remember { mutableStateOf(0f) }
+    var voiceUiActive by remember { mutableStateOf(false) }
+    var wakeHandoffInProgress by remember { mutableStateOf(false) }
     var wakeWordActive by remember { mutableStateOf(WakeWordService.isListening) }
     var submitVoiceResultAutomatically by remember { mutableStateOf(false) }
     var restartWakeAfterVoiceTurn by remember { mutableStateOf(false) }
@@ -355,7 +359,10 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
                     lastTurnWasVoice = false
                     if (!startedSpeaking && restartWakeAfterVoiceTurn) {
                         restartWakeAfterVoiceTurn = false
+                        voiceUiActive = false
                         startWakeWordListening()
+                    } else if (!startedSpeaking && fromVoice) {
+                        voiceUiActive = false
                     }
                 }
             }
@@ -367,24 +374,47 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
 
     val startSpeechAfterWake = {
         val activity = context as? ComponentActivity
-        if (activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true && idToken != null && !busy) {
-            stopSpeaking()
-            context.stopService(Intent(context, WakeWordService::class.java))
-            Handler(Looper.getMainLooper()).postDelayed({
-                val recognizer = speechRecognizer
-                if (activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true && recognizer != null) {
-                    submitVoiceResultAutomatically = true
-                    restartWakeAfterVoiceTurn = true
-                    lastTurnWasVoice = true
-                    isListening = true
-                    partialTranscript = ""
-                    status = "Hey Era! अब अपना सवाल बोलें…"
-                    recognizer.startListening(buildSpeechIntent())
-                }
-            }, 650L)
-        } else {
-            status = if (idToken == null) "Hey Era detected! बातचीत के लिए पहले साइन-इन करें।"
-            else "Hey Era detected! ऐप खोलकर सवाल पूछें।"
+        // The service sends a broadcast and may also deliver an Activity intent.
+        // Accept only the first signal so SpeechRecognizer is never started twice.
+        if (!wakeHandoffInProgress && !isListening && !busy) {
+            if (activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true && idToken != null) {
+                wakeHandoffInProgress = true
+                voiceUiActive = true
+                stopSpeaking()
+                submitVoiceResultAutomatically = true
+                restartWakeAfterVoiceTurn = true
+                context.stopService(Intent(context, WakeWordService::class.java))
+                Handler(Looper.getMainLooper()).postDelayed({
+                    val recognizer = speechRecognizer
+                    if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && recognizer != null) {
+                        lastTurnWasVoice = true
+                        isListening = true
+                        partialTranscript = ""
+                        voiceLevel = 0f
+                        status = "Hey Yara! अब अपना सवाल बोलें…"
+                        runCatching { recognizer.startListening(buildSpeechIntent()) }
+                            .onFailure {
+                                isListening = false
+                                wakeHandoffInProgress = false
+                                voiceUiActive = false
+                                submitVoiceResultAutomatically = false
+                                restartWakeAfterVoiceTurn = false
+                                status = "Voice Input शुरू नहीं हो पाया। दोबारा Hey Yara बोलें।"
+                                startWakeWordListening()
+                            }
+                    } else {
+                        wakeHandoffInProgress = false
+                        voiceUiActive = false
+                        submitVoiceResultAutomatically = false
+                        restartWakeAfterVoiceTurn = false
+                        status = "बातचीत शुरू करने के लिए ऐप खोलें।"
+                        startWakeWordListening()
+                    }
+                }, 700L)
+            } else {
+                status = if (idToken == null) "Hey Yara detected! बातचीत के लिए पहले साइन-इन करें।"
+                else "Hey Yara detected! ऐप खोलकर सवाल पूछें।"
+            }
         }
     }
 
@@ -459,16 +489,22 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
             override fun onBeginningOfSpeech() {
                 status = "आवाज़ पहचान रहा हूँ…"
             }
-            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onRmsChanged(rmsdB: Float) {
+                voiceLevel = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+            }
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() {
                 isListening = false
+                voiceLevel = 0f
             }
             override fun onError(error: Int) {
                 isListening = false
+                voiceLevel = 0f
                 partialTranscript = ""
                 submitVoiceResultAutomatically = false
                 lastTurnWasVoice = false
+                wakeHandoffInProgress = false
+                voiceUiActive = false
                 status = when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH -> "आवाज़ स्पष्ट नहीं मिली। फिर से बोलें।"
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "कोई आवाज़ नहीं मिली। फिर से कोशिश करें।"
@@ -482,6 +518,8 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
             }
             override fun onResults(results: Bundle?) {
                 isListening = false
+                voiceLevel = 0f
+                wakeHandoffInProgress = false
                 partialTranscript = ""
                 val spokenText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 if (!spokenText.isNullOrBlank()) {
@@ -497,6 +535,7 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
                 } else {
                     submitVoiceResultAutomatically = false
                     lastTurnWasVoice = false
+                    voiceUiActive = false
                     status = "आवाज़ से टेक्स्ट नहीं मिला।"
                     if (restartWakeAfterVoiceTurn) {
                         restartWakeAfterVoiceTurn = false
@@ -524,6 +563,7 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
             private fun onFinishUtterance(utteranceId: String?) {
                 mainHandler.post {
                     if (speakingMessageId == utteranceId) speakingMessageId = null
+                    voiceUiActive = false
                     if (resumeWakeAfterSpeech) {
                         resumeWakeAfterSpeech = false
                         startWakeWordListening()
@@ -583,6 +623,50 @@ private fun NewEraChat(wakeIntentTrigger: Int) {
             Toast.makeText(context, "बैटरी सेटिंग्स नहीं खुल पाईं", Toast.LENGTH_SHORT).show()
         }
         Unit
+    }
+
+    if (voiceUiActive) {
+        Dialog(onDismissRequest = { }) {
+            Surface(
+                color = AuroraSurface,
+                shape = RoundedCornerShape(30.dp),
+                border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.55f)),
+                shadowElevation = 24.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 30.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    YaraOrb(
+                        size = 156.dp,
+                        listening = isListening,
+                        thinking = busy || speakingMessageId != null,
+                        audioLevel = voiceLevel
+                    )
+                    Text(
+                        text = when {
+                            isListening -> "मैं सुन रही हूँ"
+                            busy -> "आपकी बात समझ रही हूँ…"
+                            speakingMessageId != null -> "जवाब दे रही हूँ"
+                            else -> "Hey Yara"
+                        },
+                        color = AuroraText,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = partialTranscript.ifBlank {
+                            if (busy) "आपके सवाल का जवाब तैयार हो रहा है"
+                            else if (speakingMessageId != null) "कृपया सुनें…"
+                            else "बोलना शुरू करें"
+                        },
+                        color = AuroraMuted,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
     }
 
     if (showSettings) {
